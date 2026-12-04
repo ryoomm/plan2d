@@ -1,0 +1,13 @@
+{
+  "name": "Plan 2D 建築CAD",
+  "short_name": "Plan 2D",
+  "lang": "ja",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e7e4df",
+  "theme_color": "#e7e4df",
+  "icons": [
+    { "src": "assets/icon.png", "sizes": "256x256", "type": "image/png", "purpose": "any" }
+  ]
+}

@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Plan 2D 建築CAD</title>
+<link rel="icon" href="assets/icon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<meta name="theme-color" content="#e7e4df">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Plan 2D">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Schibsted+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 実務の製図道具。静かで正確、説明より操作。
+   IDEA: 設計事務所の製図台 — 石色の机、白いトレペ、朱の赤ペン。
+   PICTURE: 画面の大半を占める図面キャンバス（サンプル平面図入り）。
+   COLOUR and TYPE: stone / black / brick #c8371e / white panels; Schibsted Grotesk + Noto Sans JP.
+   LAYOUT: 上=ファイル操作、左=ツール、右=設定・プロパティ・レイヤー、下=コマンド行。 */
+:root{color-scheme:light dark;
+--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#ffffff,#201d1a);--ink:light-dark(#141311,#ece7df);--mute:light-dark(#6d675f,#9c958b);
+--line:light-dark(#d3cec6,#38332d);--acc:#c8371e;--accs:light-dark(#fbe9e5,#3a201a);
+--paper:light-dark(#fdfcfa,#1b1916);--gridc:light-dark(#efebe5,#25221e);--gridm:light-dark(#dcd6cc,#35302a);
+--wallfill:light-dark(#cdc6bb,#4b443d);--fix:light-dark(#1d5ea8,#7cb0ee);--dimc:light-dark(#9a5a00,#e2a748)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Schibsted Grotesk","Noto Sans JP",system-ui,sans-serif;overflow:hidden;height:100dvh;-webkit-tap-highlight-color:transparent;
+padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+display:grid;grid-template:"top top top" auto "tools stage side" minmax(0,1fr) "foot foot foot" auto/88px minmax(0,1fr) 292px}
+header.top{grid-area:top;display:flex;align-items:center;gap:14px;padding:8px 14px;background:var(--panel);border-bottom:2px solid var(--ink);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px}
+.brand b{font:700 20px/1 "Schibsted Grotesk",sans-serif;letter-spacing:-.01em}
+.brand svg{width:28px;height:28px;fill:none;stroke:var(--ink);stroke-width:2}
+.brand .arc{stroke:var(--acc)}
+.mute{color:var(--mute)}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto;align-items:center}
+.sep{width:1px;height:24px;background:var(--line);margin:0 4px}
+button,.btn{font:inherit;min-height:36px;padding:6px 12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;cursor:pointer;white-space:nowrap}
+button:hover,.btn:hover{border-color:var(--ink)}
+button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.primary{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+#tools{grid-area:tools;display:flex;flex-direction:column;gap:3px;padding:8px 6px;background:var(--panel);border-right:1px solid var(--line);overflow:auto}
+.tool{display:grid;justify-items:center;gap:2px;padding:7px 2px 5px;border:1px solid transparent;border-radius:8px;min-height:54px;font-size:13px;line-height:1.2}
+.tool svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.tool[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+#stage{grid-area:stage;position:relative;overflow:hidden;background:var(--paper)}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button,.btn,.tool{touch-action:manipulation}
+#fab{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:8px;z-index:2}
+#fab[hidden]{display:none}
+#fab button{min-height:44px;padding:8px 16px;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+#side{grid-area:side;background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:0 16px 24px}
+#side h2{font-size:13px;font-weight:700;color:var(--mute);margin:18px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.fld{display:grid;grid-template-columns:6.2em minmax(0,1fr);align-items:center;gap:8px;margin:6px 0}
+.fld>span{color:var(--mute)}
+input,select{font:inherit;font-size:16px;min-height:36px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);width:100%}
+output{font-variant-numeric:tabular-nums}
+.kind{font:700 18px/1.2 "Schibsted Grotesk","Noto Sans JP",sans-serif;margin:4px 0 8px}
+.chips{display:flex;gap:4px;flex-wrap:wrap;margin:2px 0 8px 7em}
+.chips button{min-height:30px;padding:2px 8px;font-size:13px}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.row button{flex:1 1 auto}
+.danger{color:var(--acc)}
+.lay{display:grid;grid-template-columns:auto 12px minmax(0,1fr) auto;align-items:center;gap:8px;padding:2px 0}
+.lay input{width:18px;height:18px;min-height:0}
+.lay i{width:12px;height:12px;border-radius:2px}
+.lay button{border:0;text-align:left;padding:4px 6px;min-height:32px;background:none}
+.lay.cur button{background:var(--accs);color:var(--acc);font-weight:700}
+.help{margin:0;padding-left:1.1em;color:var(--mute)}
+.help li{margin:3px 0}
+kbd{font:600 13px/1 "Schibsted Grotesk",monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:1px 5px;color:var(--ink)}
+footer{grid-area:foot;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 12px;background:var(--panel);border-top:1px solid var(--line)}
+#hint{flex:1 1 260px;color:var(--mute)}
+.cmd{display:flex;align-items:center;gap:6px;font-weight:700}
+.cmd input{width:170px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+#xy{min-width:14em;text-align:right}
+.tg[aria-pressed=true]{background:var(--accs);border-color:var(--acc);color:var(--acc)}
+#toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:8px 14px;border-radius:6px;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+#empty{position:absolute;inset:auto 0 40%;text-align:center;color:var(--mute);pointer-events:none;font-size:16px}
+dialog{border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);padding:20px 22px;width:min(560px,92vw)}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+dialog h3{font-size:22px;margin:0 0 6px}
+.exrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.exrow span{display:block;color:var(--mute)}
+.only-narrow{display:none}
+@media(max-width:820px){
+ body{grid-template:"top" auto "tools" auto "stage" minmax(0,1fr) "foot" auto/minmax(0,1fr)}
+ #tools{flex-direction:row;border-right:0;border-bottom:1px solid var(--line);padding:4px 6px}
+ .tool{min-width:58px;flex:none}
+ #side{position:fixed;right:0;top:0;bottom:0;width:min(330px,88vw);z-index:5;transform:translateX(105%);transition:transform .2s;box-shadow:-8px 0 24px rgba(0,0,0,.2)}
+ #side.open{transform:none}
+ .only-narrow{display:inline-block}
+ .acts .wide{display:none}
+ #xy,#scale,.wide-t{display:none}
+ #side{padding-top:env(safe-area-inset-top);padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+ header.top{gap:8px;padding:6px 8px;flex-wrap:nowrap}
+ .acts{gap:4px;flex-wrap:nowrap;overflow-x:auto;margin-left:0;scrollbar-width:none}
+ .acts::-webkit-scrollbar{display:none}
+ .acts button,.acts .btn{padding:6px 8px;flex:none}
+ #bPanel{order:-1}
+ footer{gap:6px;padding:6px 8px}
+ footer .tg{padding:6px 8px}
+ #hint{flex-basis:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+ .cmd input{width:96px}
+}
+@media(max-width:480px){.brand b{display:none}}
+@media(pointer:coarse){.key{display:none}#toast{top:12px;bottom:auto}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M3 3h22v22H3z"/><path d="M14 3v12M14 15h11"/><path class="arc" d="M3 17a8 8 0 0 1 8 8"/></svg>
+    <b>Plan 2D</b><span class="mute wide-t">建築平面 CAD</span>
+  </div>
+  <nav class="acts" aria-label="ファイル">
+    <button id="bNew">新規</button>
+    <label class="btn">開く<input type="file" id="fOpen" accept=".json,application/json" hidden></label>
+    <button id="bExport" class="primary">書き出し</button>
+    <span class="sep wide"></span>
+    <button id="bUndo" title="Ctrl+Z">元に戻す</button>
+    <button id="bRedo" title="Ctrl+Y">やり直し</button>
+    <button id="bFit" title="Z">全体表示</button>
+    <button id="bPanel" class="only-narrow">パネル</button>
+  </nav>
+</header>
+
+<nav id="tools" aria-label="作図ツール"></nav>
+
+<main id="stage">
+  <canvas id="cv" aria-label="図面キャンバス"></canvas>
+  <div id="empty" hidden>白紙の図面です。左の「壁」ツールから描き始めてください。</div>
+  <div id="toast" role="status"></div>
+  <div id="fab" hidden>
+    <button data-f="done" class="primary">完了</button>
+    <button data-f="cancel">取消</button>
+    <button data-f="props">詳細</button>
+    <button data-f="dup">複製</button>
+    <button data-f="del" class="danger">削除</button>
+  </div>
+</main>
+
+<aside id="side">
+  <h2>ツール設定</h2>
+  <label class="fld"><span>壁厚 mm</span><input id="iWall" type="number" step="5" min="10"></label>
+  <div class="chips" id="wallChips"></div>
+  <label class="fld"><span>グリッド</span>
+    <select id="sGrid"><option value="455">455（半間）</option><option value="910">910（1間）</option><option value="100">100</option><option value="500">500</option><option value="1000">1000</option></select>
+  </label>
+  <div class="fld"><span>ドア開き</span><button id="bFlip" type="button">標準 (F)</button></div>
+
+  <h2>プロパティ</h2>
+  <div id="props"></div>
+
+  <h2>レイヤー</h2>
+  <div id="layers"></div>
+
+  <h2>操作</h2>
+  <ul class="help">
+    <li>タッチ：1本指でなぞって位置を合わせ、指を離すと点が決まる（拡大鏡で確認）。2本指でズーム・移動</li>
+    <li>ホイールでズーム、中ボタンか <kbd>Space</kbd>+ドラッグでパン</li>
+    <li>描画中に数字を打つと長さ指定、<kbd>Enter</kbd> で確定。「910,455」は相対座標</li>
+    <li><kbd>Shift</kbd> 押下中、または <kbd>F8</kbd> で直交モード</li>
+    <li><kbd>Esc</kbd> 中断・右クリックで連続線終了</li>
+    <li><kbd>Delete</kbd> 削除、<kbd>Ctrl</kbd>+<kbd>D</kbd> 複製、<kbd>Ctrl</kbd>+<kbd>Z</kbd> 元に戻す</li>
+    <li>起動時は木造平屋のサンプル図面です。「新規」で白紙に（元に戻すで復元）</li>
+  </ul>
+</aside>
+
+<footer>
+  <span id="hint"></span>
+  <label class="cmd">入力<input id="cmd" autocomplete="off" enterkeyhint="done" placeholder="例 3640 / 910,455"></label>
+  <span id="xy" class="num"></span>
+  <button class="tg" id="tGrid" aria-pressed="true">グリッド</button>
+  <button class="tg" id="tSnap" aria-pressed="true">スナップ</button>
+  <button class="tg" id="tOrtho" aria-pressed="false">直交<span class="key"> F8</span></button>
+  <span id="scale" class="num mute"></span>
+</footer>
+
+<dialog id="dlg">
+  <h3>書き出し</h3>
+  <p class="mute">埋め込み表示ではダウンロードが止められることがあります。その場合は「コピー」してテキストファイルに貼り付けて保存してください。</p>
+  <div class="exrow"><div><b>DXF</b><span>AutoCAD・Jw_cad など（R12形式、mm、文字はUTF-8。Claude上では .dxf.txt で保存されるので拡張子を変更）</span></div><button data-ex="dxf">ダウンロード</button><button data-cp="dxf">コピー</button></div>
+  <div class="exrow"><div><b>JSON</b><span>このアプリで再編集（「開く」で読み込み）</span></div><button data-ex="json">ダウンロード</button><button data-cp="json">コピー</button></div>
+  <div class="exrow"><div><b>PNG</b><span>今の表示範囲を画像に</span></div><button data-ex="png">ダウンロード</button><span></span></div>
+  <form method="dialog" style="text-align:right;margin-top:12px"><button class="primary">閉じる</button></form>
+</dialog>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage'),cmd=$('cmd');
+const KEY='plan2d.v1';
+const FONT='"Noto Sans JP","Schibsted Grotesk",sans-serif';
+
+const LAYERS=[
+ {id:'0',name:'一般',dxf:'0',col:'--ink',aci:7,vis:true},
+ {id:'wall',name:'壁',dxf:'A-WALL',col:'--ink',aci:7,vis:true},
+ {id:'fix',name:'建具',dxf:'A-DOOR',col:'--fix',aci:5,vis:true},
+ {id:'dim',name:'寸法',dxf:'A-DIMS',col:'--dimc',aci:30,vis:true},
+ {id:'txt',name:'文字・室',dxf:'A-ANNO',col:'--ink',aci:7,vis:true},
+ {id:'aux',name:'補助線',dxf:'A-AUX',col:'--mute',aci:8,vis:true}];
+const TOOLS=[
+ ['select','選択','V','クリックで選択、ドラッグで範囲選択（右向き=完全包含、左向き=交差）。選択物をドラッグで移動'],
+ ['pan','パン','H','ドラッグで画面を移動'],
+ ['line','線','L','始点→終点をクリック。続けて連続線。数値で長さ指定、右クリック/Escで終了'],
+ ['rect','矩形','R','対角の2点をクリック。「幅,高さ」の入力も可'],
+ ['circle','円','C','中心→半径の点をクリック。数値で半径'],
+ ['wall','壁','W','壁芯を連続クリック。厚みは右パネル。右クリック/Escで終了'],
+ ['door','ドア','D','壁の上で 吊元→開口端 の順にクリック。F で開き方向を反転'],
+ ['win','窓','N','壁の上で開口の両端をクリック'],
+ ['dim','寸法','M','測る2点をクリックし、3点目で寸法線の位置を決める'],
+ ['text','文字','T','位置をクリックし、右パネルで文字を編集'],
+ ['room','部屋','A','頂点を順にクリック。始点クリックかEnterで閉じる。面積と帖数を表示']];
+const ICON={select:'M5 3l10 6-4.2 1.4 2.6 5-2 1-2.6-5L5 14z',pan:'M10 2v16M2 10h16M7.5 4.5 10 2l2.5 2.5M7.5 15.5 10 18l2.5-2.5M4.5 7.5 2 10l2.5 2.5M15.5 7.5 18 10l-2.5 2.5',
+ line:'M4 16 16 4M3 17h2v-2M15 5h2V3',rect:'M3 5h14v10H3z',circle:'M10 3a7 7 0 1 0 .01 0zM10 10h7',wall:'M2 7h16M2 13h16M5 7l-3 4M10 7l-5 6M15 7l-5 6M18 9l-3 4',
+ door:'M4 17V4M4 4a13 13 0 0 1 13 13M1 17h3M17 17h2',win:'M2 7h16v6H2zM2 10h16',dim:'M3 9v8M17 9v8M3 13h14M2 14.5l2-3M16 14.5l2-3',text:'M4 4h12M10 4v13M7 17h6',room:'M3 3h14v14H3zM7 9h6M8 12h4'};
+const NAMES={line:'線',rect:'矩形',circle:'円',wall:'壁',door:'ドア',win:'窓',dim:'寸法',text:'文字',room:'部屋'};
+const TOOLLAY={wall:'wall',door:'fix',win:'fix',dim:'dim',text:'txt',room:'txt'};
+
+let ents=[],sel=new Set(),tool='select',pts=[],cur={x:0,y:0},snap=null,hover=null,curLayer='0';
+let undo=[],redo=[],drag=null,spaceDown=false,raf=0,W=0,H=0,dpr=1,fitted=false,clean=false,shiftNow=false,touch=false;
+const tol=()=>touch?2.5:1; /* 指はマウスより粗いので、つかむ・吸着する範囲を広げる */
+const coarse=matchMedia('(pointer:coarse)'),narrow=matchMedia('(max-width:820px)');
+const view={s:.09,ox:0,oy:0};
+const opt={grid:455,showGrid:true,snap:true,ortho:false,wallW:120,doorFlip:false};
+
+/* ---------- geometry ---------- */
+const P=(x,y)=>({x,y});
+const add=(a,b)=>P(a.x+b.x,a.y+b.y),sub=(a,b)=>P(a.x-b.x,a.y-b.y),mul=(a,k)=>P(a.x*k,a.y*k);
+const len=a=>Math.hypot(a.x,a.y),dist=(a,b)=>len(sub(a,b)),dot=(a,b)=>a.x*b.x+a.y*b.y,mid=(a,b)=>mul(add(a,b),.5);
+const unit=a=>{const l=len(a)||1;return P(a.x/l,a.y/l)};
+const nrm=u=>P(-u.y,u.x);
+const toS=p=>P(p.x*view.s+view.ox,view.oy-p.y*view.s);
+const toW=q=>P((q.x-view.ox)/view.s,(view.oy-q.y)/view.s);
+function nearestOnSeg(p,a,b){const d=sub(b,a),l2=dot(d,d);let t=l2?dot(sub(p,a),d)/l2:0;t=Math.max(0,Math.min(1,t));return add(a,mul(d,t))}
+const segDist=(p,a,b)=>dist(p,nearestOnSeg(p,a,b));
+function inPoly(p,q){let c=false;for(let i=0,j=q.length-1;i<q.length;j=i++){const a=q[i],b=q[j];if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)c=!c}return c}
+const fmt=n=>Math.round(n).toLocaleString('ja-JP');
+const rnd=v=>Math.round(v*10)/10;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function area(e){let s=0;const q=e.pts;for(let i=0;i<q.length;i++){const p=q[i],r=q[(i+1)%q.length];s+=p.x*r.y-r.x*p.y}return Math.abs(s)/2e6}
+function centroid(q){let A=0,x=0,y=0;for(let i=0;i<q.length;i++){const p=q[i],r=q[(i+1)%q.length],c=p.x*r.y-r.x*p.y;A+=c;x+=(p.x+r.x)*c;y+=(p.y+r.y)*c}
+ if(Math.abs(A)<1e-6){const s=q.reduce((a,b)=>add(a,b),P(0,0));return mul(s,1/q.length)}return P(x/(3*A),y/(3*A))}
+const layerOf=e=>LAYERS.find(l=>l.id===e.lay)||LAYERS[0];
+const vis=e=>layerOf(e).vis;
+function mapPts(e,f){for(const k of ['a','b','c','p'])if(e[k])e[k]=f(e[k]);if(e.pts)e.pts=e.pts.map(f)}
+
+function wallPoly(e){
+ const u=unit(sub(e.b,e.a)),n=mul(nrm(u),e.w/2);
+ const joined=pt=>ents.some(o=>o!==e&&o.t==='wall'&&(dist(o.a,pt)<1||dist(o.b,pt)<1));
+ const A=sub(e.a,mul(u,joined(e.a)?e.w/2:0)),B=add(e.b,mul(u,joined(e.b)?e.w/2:0));
+ return [add(A,n),add(B,n),sub(B,n),sub(A,n)];
+}
+function cutPoly(e,extra){const u=unit(sub(e.b,e.a)),n=mul(nrm(u),(e.w||120)/2+extra);return [add(e.a,n),add(e.b,n),sub(e.b,n),sub(e.a,n)]}
+const wallUnder=(a,b)=>ents.find(o=>o.t==='wall'&&segDist(a,o.a,o.b)<2&&segDist(b,o.a,o.b)<2);
+
+/* primitives: shared by canvas, hit-test, bbox and DXF */
+function prims(e){
+ const L=(p,q,dash)=>({k:'L',p,q,dash});
+ switch(e.t){
+ case 'line':return [L(e.a,e.b)];
+ case 'rect':{const c=[e.a,P(e.b.x,e.a.y),e.b,P(e.a.x,e.b.y)];return c.map((p,i)=>L(p,c[(i+1)%4]))}
+ case 'circle':return [{k:'C',c:e.c,r:e.r}];
+ case 'wall':{const q=wallPoly(e);return q.map((p,i)=>L(p,q[(i+1)%4]))}
+ case 'door':{const w=dist(e.a,e.b),u=unit(sub(e.b,e.a)),n=mul(nrm(u),e.flip?-1:1),leaf=add(e.a,mul(n,w));
+  const tb=Math.atan2(u.y,u.x),tl=Math.atan2(n.y,n.x);
+  return [L(e.a,leaf),{k:'A',c:e.a,r:w,a0:e.flip?tl:tb,a1:e.flip?tb:tl}]}
+ case 'win':{const u=unit(sub(e.b,e.a)),n=mul(nrm(u),e.w/2),g=mul(n,1/3);
+  return [L(add(e.a,n),add(e.b,n)),L(sub(e.a,n),sub(e.b,n)),L(add(e.a,n),sub(e.a,n)),L(add(e.b,n),sub(e.b,n)),L(add(e.a,g),add(e.b,g)),L(sub(e.a,g),sub(e.b,g))]}
+ case 'dim':{const u=unit(sub(e.b,e.a)),n=nrm(u),o=e.o,sg=Math.sign(o)||1,h=e.h||180;
+  const A=add(e.a,mul(n,o)),B=add(e.b,mul(n,o)),gap=Math.min(Math.abs(o)*.3,200),k=mul(add(u,n),h*.35);
+  let ang=Math.atan2(u.y,u.x);if(ang>Math.PI/2+1e-6)ang-=Math.PI;else if(ang<=-Math.PI/2+1e-6)ang+=Math.PI;
+  const up=P(-Math.sin(ang),Math.cos(ang));
+  return [L(add(e.a,mul(n,sg*gap)),add(A,mul(n,sg*100))),L(add(e.b,mul(n,sg*gap)),add(B,mul(n,sg*100))),L(A,B),L(sub(A,k),add(A,k)),L(sub(B,k),add(B,k)),
+   {k:'T',p:add(mid(A,B),mul(up,h*.3)),h,s:fmt(dist(e.a,e.b)),ang,al:'center'}]}
+ case 'text':return [{k:'T',p:e.p,h:e.h,s:e.s,ang:e.ang||0,al:'left'}];
+ case 'room':{const q=e.pts,c=centroid(q),h=e.h||220,a=area(e);
+  return q.map((p,i)=>L(p,q[(i+1)%q.length],true)).concat([{k:'T',p:add(c,P(0,h*.2)),h,s:e.name,ang:0,al:'center',bold:1},
+   {k:'T',p:sub(c,P(0,h*1.15)),h:h*.75,s:`${a.toFixed(2)}㎡（${(a/1.62).toFixed(1)}帖）`,ang:0,al:'center'}])}
+ }
+ return [];
+}
+function textW(pr){ctx.save();ctx.font=`${pr.h}px ${FONT}`;const w=ctx.measureText(pr.s).width;ctx.restore();return w}
+function primDist(pr,w){
+ if(pr.k==='L')return segDist(w,pr.p,pr.q);
+ if(pr.k==='C')return Math.abs(dist(w,pr.c)-pr.r);
+ if(pr.k==='A'){const T=2*Math.PI,sw=((pr.a1-pr.a0)%T+T)%T,t=Math.atan2(w.y-pr.c.y,w.x-pr.c.x),rel=((t-pr.a0)%T+T)%T;return rel<=sw?Math.abs(dist(w,pr.c)-pr.r):Infinity}
+ if(pr.k==='T'){const c=Math.cos(pr.ang),s=Math.sin(pr.ang),dx=w.x-pr.p.x,dy=w.y-pr.p.y,lx=dx*c+dy*s,ly=-dx*s+dy*c,tw=textW(pr),x0=pr.al==='center'?-tw/2:0;
+  return lx>=x0&&lx<=x0+tw&&ly>=-pr.h*.25&&ly<=pr.h?0:Infinity}
+ return Infinity;
+}
+function bbox(list){let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;const f=p=>{x0=Math.min(x0,p.x);y0=Math.min(y0,p.y);x1=Math.max(x1,p.x);y1=Math.max(y1,p.y)};
+ for(const e of list)for(const p of prims(e)){if(p.k==='L'){f(p.p);f(p.q)}else if(p.k==='T'){const tw=textW(p);f(sub(p.p,P(tw,0)));f(add(p.p,P(tw,p.h)))}else{f(sub(p.c,P(p.r,p.r)));f(add(p.c,P(p.r,p.r)))}}
+ return {x0,y0,x1,y1}}
+function keyPts(e){
+ const E=(a,b)=>[[a,'端点'],[b,'端点'],[mid(a,b),'中点']];
+ switch(e.t){
+ case 'line':case 'door':case 'win':case 'dim':return E(e.a,e.b);
+ case 'wall':return E(e.a,e.b).concat(wallPoly(e).map(p=>[p,'壁面']));
+ case 'rect':{const c=[e.a,P(e.b.x,e.a.y),e.b,P(e.a.x,e.b.y)];return c.map(p=>[p,'端点']).concat([[mid(e.a,e.b),'中心']])}
+ case 'circle':return [[e.c,'中心'],[add(e.c,P(e.r,0)),'四分点'],[sub(e.c,P(e.r,0)),'四分点'],[add(e.c,P(0,e.r)),'四分点'],[sub(e.c,P(0,e.r)),'四分点']];
+ case 'text':return [[e.p,'挿入点']];
+ case 'room':return e.pts.map(p=>[p,'頂点']);
+ }
+ return [];
+}
+function hit(w){
+ let best=null,bd=7*tol()/view.s;
+ for(let i=ents.length-1;i>=0;i--){const e=ents[i];if(!vis(e))continue;
+  let d=e.t==='wall'&&inPoly(w,wallPoly(e))?4/view.s:Infinity;
+  for(const p of prims(e))d=Math.min(d,primDist(p,w));
+  if(d<bd){bd=d;best=e}}
+ return best;
+}
+function snapPt(w,shift,excl){
+ const last=pts[pts.length-1],orth=last&&tool!=='select'&&(opt.ortho!==!!shift);
+ let r=null,bd=10*tol()/view.s;
+ if(opt.snap){
+  for(const e of ents){if(!vis(e)||(excl&&excl.has(e)))continue;for(const [p,k] of keyPts(e)){const d=dist(p,w);if(d<bd){bd=d;r={p,k}}}}
+  for(const p of pts){const d=dist(p,w);if(d<bd){bd=d;r={p,k:'端点'}}}
+  if(!r){let b2=7*tol()/view.s;for(const e of ents){if(!vis(e)||(excl&&excl.has(e))||!(e.t==='wall'||e.t==='line'))continue;const q=nearestOnSeg(w,e.a,e.b),d=dist(q,w);if(d<b2){b2=d;r={p:q,k:'線上'}}}}
+ }
+ if(!r&&opt.showGrid)r={p:P(Math.round(w.x/opt.grid)*opt.grid,Math.round(w.y/opt.grid)*opt.grid),k:'グリッド'};
+ if(!r)r={p:w,k:''};
+ if(orth){const d=sub(r.p,last);r={p:Math.abs(d.x)>=Math.abs(d.y)?P(r.p.x,last.y):P(last.x,r.p.y),k:r.k==='グリッド'||!r.k?'直交':r.k+'・直交'}}
+ return r;
+}
+
+/* ---------- entities ---------- */
+function make(t,p){
+ const lay=TOOLLAY[t]||curLayer,a=p[0],b=p[1];
+ switch(t){
+ case 'line':case 'rect':return {t,lay,a,b};
+ case 'circle':return {t,lay,c:a,r:dist(a,b)};
+ case 'wall':return {t,lay,a,b,w:opt.wallW};
+ case 'door':{const wl=wallUnder(a,b);return {t,lay,a,b,w:wl?wl.w:opt.wallW,flip:opt.doorFlip}}
+ case 'win':{const wl=wallUnder(a,b);return {t,lay,a,b,w:wl?wl.w:opt.wallW}}
+ case 'dim':{const n=nrm(unit(sub(b,a)));return {t,lay,a,b,o:p[2]?dot(sub(p[2],a),n):0,h:180}}
+ case 'text':return {t,lay,p:a,s:'テキスト',h:250,ang:0};
+ case 'room':return {t,lay,pts:p.slice(),name:'室名',h:220};
+ }
+}
+const NEED={line:2,rect:2,circle:2,wall:2,door:2,win:2,dim:3,text:1};
+const drawing=()=>tool!=='select'&&tool!=='pan';
+function clickPt(w){
+ if(tool==='room'){if(pts.length>=3&&dist(w,pts[0])<10*tol()/view.s){finishRoom();return}pts.push(w);return}
+ pts.push(w);
+ if(pts.length<NEED[tool])return;
+ const e=make(tool,pts),ok=tool==='text'||dist(pts[0],pts[1])>1;
+ if(ok)commit(()=>{ents.push(e);if(tool==='text')sel=new Set([e])});
+ pts=(tool==='line'||tool==='wall')?[w]:[];
+ if(tool==='text'&&ok){const f=document.querySelector('#props input[data-k="s"]');if(f){openSide();f.focus();f.select()}}
+}
+function finishRoom(){if(pts.length>=3){const e=make('room',pts);commit(()=>{ents.push(e);sel=new Set([e])})}pts=[]}
+
+/* ---------- undo / storage ---------- */
+function pushUndo(){undo.push(JSON.stringify(ents));if(undo.length>200)undo.shift();redo=[]}
+function commit(fn){pushUndo();fn();after()}
+function after(){save();panel();layersUI();btns();draw()}
+function doUndo(){if(!undo.length)return;redo.push(JSON.stringify(ents));ents=JSON.parse(undo.pop());sel.clear();pts=[];after()}
+function doRedo(){if(!redo.length)return;undo.push(JSON.stringify(ents));ents=JSON.parse(redo.pop());sel.clear();pts=[];after()}
+const toJSON=()=>JSON.stringify({app:'plan2d',v:1,ents},null,1);
+function save(){try{localStorage.setItem(KEY,JSON.stringify({ents,opt:{grid:opt.grid,wallW:opt.wallW},vis:LAYERS.map(l=>l.vis)}))}catch(_){}}
+function clean_(list){return Array.isArray(list)?list.filter(e=>e&&NAMES[e.t]):[]}
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&Array.isArray(d.ents)){ents=clean_(d.ents);
+ if(d.opt){opt.grid=+d.opt.grid||455;opt.wallW=+d.opt.wallW||120}if(Array.isArray(d.vis))d.vis.forEach((v,i)=>{if(LAYERS[i])LAYERS[i].vis=!!v});return true}}catch(_){}return false}
+
+function sample(){
+ const Wl=(x1,y1,x2,y2,w)=>({t:'wall',lay:'wall',a:P(x1,y1),b:P(x2,y2),w});
+ const D=(x1,y1,x2,y2,w,flip)=>({t:'door',lay:'fix',a:P(x1,y1),b:P(x2,y2),w,flip});
+ const N=(x1,y1,x2,y2)=>({t:'win',lay:'fix',a:P(x1,y1),b:P(x2,y2),w:150});
+ const M=(x1,y1,x2,y2,o)=>({t:'dim',lay:'dim',a:P(x1,y1),b:P(x2,y2),o,h:180});
+ const R=(name,q)=>({t:'room',lay:'txt',name,h:220,pts:q.map(([x,y])=>P(x,y))});
+ return [Wl(0,0,7280,0,150),Wl(7280,0,7280,5460,150),Wl(7280,5460,0,5460,150),Wl(0,5460,0,0,150),Wl(3640,0,3640,5460,120),Wl(3640,2730,7280,2730,120),
+  D(910,0,1820,0,150,false),D(3640,3640,3640,4410,120,true),D(3640,1820,3640,1050,120,false),
+  N(910,5460,2730,5460),N(4550,5460,6370,5460),N(7280,910,7280,1820),N(2275,0,3185,0),N(0,1820,0,3640),
+  M(0,5460,7280,5460,1400),M(0,5460,3640,5460,800),M(3640,5460,7280,5460,800),M(0,0,0,5460,900),M(7280,0,7280,2730,-900),M(7280,2730,7280,5460,-900),
+  R('LDK',[[0,0],[3640,0],[3640,5460],[0,5460]]),R('洋室1',[[3640,2730],[7280,2730],[7280,5460],[3640,5460]]),R('洋室2',[[3640,0],[7280,0],[7280,2730],[3640,2730]]),
+  {t:'text',lay:'txt',p:P(0,-1500),s:'1階平面図　S=1:100',h:320,ang:0}];
+}
+
+/* ---------- drawing ---------- */
+const C={};const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+function colors(){for(const v of ['--paper','--ink','--mute','--gridc','--gridm','--wallfill','--fix','--dimc','--acc']){probe.style.color=`var(${v})`;C[v]=getComputedStyle(probe).color}draw()}
+function draw(){if(!raf)raf=requestAnimationFrame(render)}
+function poly(q){ctx.beginPath();q.forEach((p,i)=>{const s=toS(p);i?ctx.lineTo(s.x,s.y):ctx.moveTo(s.x,s.y)});ctx.closePath()}
+function drawPrim(pr){
+ if(pr.k==='L'){const p=toS(pr.p),q=toS(pr.q);ctx.setLineDash(pr.dash?[5,4]:[]);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();ctx.setLineDash([])}
+ else if(pr.k==='C'){const c=toS(pr.c);ctx.beginPath();ctx.arc(c.x,c.y,pr.r*view.s,0,Math.PI*2);ctx.stroke()}
+ else if(pr.k==='A'){const c=toS(pr.c);ctx.beginPath();ctx.arc(c.x,c.y,pr.r*view.s,-pr.a0,-pr.a1,true);ctx.stroke()}
+ else if(pr.k==='T'){const px=pr.h*view.s;if(px<4)return;const p=toS(pr.p);ctx.save();ctx.translate(p.x,p.y);ctx.rotate(-pr.ang);ctx.font=`${pr.bold?700:400} ${px}px ${FONT}`;ctx.textAlign=pr.al;ctx.textBaseline='alphabetic';ctx.fillText(pr.s,0,0);ctx.restore()}
+}
+function drawGrid(){
+ if(!opt.showGrid)return;
+ let g=opt.grid;while(g*view.s<7)g*=2;
+ const maj=opt.grid*({455:2,910:4,100:10,500:2,1000:5}[opt.grid]||5);
+ const a=toW(P(0,H)),b=toW(P(W,0));ctx.lineWidth=1;
+ const isMaj=v=>Math.abs(v/maj-Math.round(v/maj))<1e-6;
+ for(let x=Math.floor(a.x/g)*g;x<=b.x;x+=g){const s=Math.round(toS(P(x,0)).x)+.5;ctx.strokeStyle=isMaj(x)?C['--gridm']:C['--gridc'];ctx.beginPath();ctx.moveTo(s,0);ctx.lineTo(s,H);ctx.stroke()}
+ for(let y=Math.floor(a.y/g)*g;y<=b.y;y+=g){const s=Math.round(toS(P(0,y)).y)+.5;ctx.strokeStyle=isMaj(y)?C['--gridm']:C['--gridc'];ctx.beginPath();ctx.moveTo(0,s);ctx.lineTo(W,s);ctx.stroke()}
+ const o=toS(P(0,0));ctx.strokeStyle=C['--acc'];ctx.globalAlpha=.6;ctx.beginPath();ctx.moveTo(o.x-10,o.y);ctx.lineTo(o.x+10,o.y);ctx.moveTo(o.x,o.y-10);ctx.lineTo(o.x,o.y+10);ctx.stroke();ctx.globalAlpha=1;
+}
+function render(){
+ raf=0;ctx.setTransform(dpr,0,0,dpr,0,0);fabUI();
+ ctx.fillStyle=C['--paper'];ctx.fillRect(0,0,W,H);drawGrid();
+ const V=ents.filter(vis);
+ for(const e of V)if(e.t==='room'&&e.pts.length>2){ctx.globalAlpha=sel.has(e)?.16:e===hover?.1:.045;ctx.fillStyle=C['--acc'];poly(e.pts);ctx.fill();ctx.globalAlpha=1}
+ const walls=V.filter(e=>e.t==='wall'),wp=walls.map(wallPoly);
+ ctx.setLineDash([]);ctx.strokeStyle=C['--ink'];ctx.lineWidth=2.4;wp.forEach(q=>{poly(q);ctx.stroke()});
+ ctx.fillStyle=C['--wallfill'];wp.forEach(q=>{poly(q);ctx.fill()});
+ for(const e of V)if(e.t==='door'||e.t==='win'){ctx.fillStyle=C['--paper'];poly(cutPoly(e,2/view.s));ctx.fill();
+  if(e.t==='door'){const n=mul(nrm(unit(sub(e.b,e.a))),(e.w||120)/2);ctx.strokeStyle=C['--ink'];ctx.lineWidth=1.2;for(const p of [e.a,e.b])drawPrim({k:'L',p:add(p,n),q:sub(p,n)})}}
+ walls.forEach((e,i)=>{if(sel.has(e)||e===hover){ctx.strokeStyle=C['--acc'];ctx.lineWidth=sel.has(e)?2:1.2;poly(wp[i]);ctx.stroke()}});
+ for(const e of V){if(e.t==='wall')continue;const on=sel.has(e);ctx.strokeStyle=ctx.fillStyle=on?C['--acc']:C[layerOf(e).col];ctx.lineWidth=on?2:e===hover?1.8:1.2;
+  for(const p of prims(e)){if(e.t==='room'&&p.k==='L'&&!on&&e!==hover)continue;drawPrim(p)}}
+ $('empty').hidden=ents.length>0;
+ if(clean)return;
+ if(pts.length&&drawing()){
+  ctx.strokeStyle=ctx.fillStyle=C['--acc'];ctx.lineWidth=1.4;
+  if(tool==='room'){const q=[...pts,cur];ctx.beginPath();q.forEach((p,i)=>{const s=toS(p);i?ctx.lineTo(s.x,s.y):ctx.moveTo(s.x,s.y)});ctx.stroke()}
+  else{const t=make(tool,[...pts,cur]);if(t.t==='wall'){const q=wallPoly(t);ctx.globalAlpha=.2;poly(q);ctx.fill();ctx.globalAlpha=1;poly(q);ctx.stroke()}else prims(t).forEach(drawPrim)}
+  const last=pts[pts.length-1],d=sub(cur,last),s=toS(cur);
+  const lab=tool==='rect'?`${fmt(Math.abs(d.x))} × ${fmt(Math.abs(d.y))}`:tool==='dim'&&pts.length===2?'位置':`${fmt(len(d))}  ${rnd(Math.atan2(d.y,d.x)*180/Math.PI)}°`;
+  ctx.font=`500 13px ${FONT}`;ctx.textAlign='left';const tw=ctx.measureText(lab).width;
+  ctx.fillStyle=C['--ink'];ctx.fillRect(s.x+14,s.y+12,tw+12,22);ctx.fillStyle=C['--paper'];ctx.fillText(lab,s.x+20,s.y+28);
+ }
+ if(drag&&drag.k==='box'){const a=drag.m0,b=drag.m1,crossing=b.x<a.x;ctx.strokeStyle=C['--acc'];ctx.lineWidth=1;ctx.setLineDash(crossing?[5,4]:[]);
+  ctx.fillStyle=C['--acc'];ctx.globalAlpha=.07;ctx.fillRect(a.x,a.y,b.x-a.x,b.y-a.y);ctx.globalAlpha=1;ctx.strokeRect(a.x+.5,a.y+.5,b.x-a.x,b.y-a.y);ctx.setLineDash([])}
+ if(drawing()&&snap){const s=toS(cur);ctx.strokeStyle=C['--ink'];ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(s.x-14,s.y);ctx.lineTo(s.x+14,s.y);ctx.moveTo(s.x,s.y-14);ctx.lineTo(s.x,s.y+14);ctx.stroke();
+  if(snap.k&&snap.k!=='グリッド'){ctx.strokeStyle=ctx.fillStyle=C['--acc'];ctx.lineWidth=1.6;ctx.strokeRect(s.x-6,s.y-6,12,12);ctx.font=`500 13px ${FONT}`;ctx.textAlign='left';ctx.fillText(snap.k,s.x+10,s.y-10)}}
+ if(drag&&drag.k==='aim')loupe();
+}
+/* 指で隠れる位置を、指の上に2倍で映す拡大鏡 */
+function loupe(){
+ const s=toS(cur),R=58,Z=2;let lx=s.x,ly=s.y-R-56;if(ly<R+6)ly=s.y+R+56;lx=Math.max(R+6,Math.min(W-R-6,lx));
+ ctx.save();ctx.beginPath();ctx.arc(lx,ly,R,0,Math.PI*2);ctx.fillStyle=C['--paper'];ctx.fill();ctx.clip();
+ ctx.setTransform(1,0,0,1,0,0);
+ ctx.drawImage(cv,(s.x-R/Z)*dpr,(s.y-R/Z)*dpr,2*R/Z*dpr,2*R/Z*dpr,(lx-R)*dpr,(ly-R)*dpr,2*R*dpr,2*R*dpr);
+ ctx.restore();ctx.strokeStyle=C['--ink'];ctx.lineWidth=2;ctx.beginPath();ctx.arc(lx,ly,R,0,Math.PI*2);ctx.stroke();
+}
+function fabUI(){
+ const f=$('fab'),dr=drawing()&&pts.length>0,se=!dr&&sel.size>0;
+ f.hidden=!(coarse.matches&&(dr||se));if(f.hidden)return;
+ const show={done:dr&&['line','wall','room'].includes(tool),cancel:dr,props:se&&narrow.matches,dup:se,del:se};
+ f.querySelectorAll('[data-f]').forEach(b=>{b.hidden=!show[b.dataset.f]});
+ f.querySelector('[data-f=done]').disabled=tool==='room'&&pts.length<3;
+}
+
+/* ---------- view ---------- */
+function zoomAt(m,f){const w=toW(m);view.s=Math.max(.003,Math.min(6,view.s*f));view.ox=m.x-w.x*view.s;view.oy=m.y+w.y*view.s;scaleUI();draw()}
+function fit(){
+ const list=ents.filter(vis);
+ if(!list.length){view.s=.09;view.ox=W*.15;view.oy=H*.8;scaleUI();draw();return}
+ const b=bbox(list),bw=Math.max(b.x1-b.x0,1000),bh=Math.max(b.y1-b.y0,1000);
+ view.s=Math.min((W-60)/bw,(H-60)/bh);view.ox=W/2-(b.x0+b.x1)/2*view.s;view.oy=H/2+(b.y0+b.y1)/2*view.s;scaleUI();draw()
+}
+const scaleUI=()=>{$('scale').textContent=`表示 約1:${fmt(3.7795/view.s)}`};
+new ResizeObserver(()=>{W=stage.clientWidth;H=stage.clientHeight;dpr=window.devicePixelRatio||1;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);if(!fitted&&W>0){fitted=true;fit()}draw()}).observe(stage);
+
+/* ---------- pointer ---------- */
+const ptrs=new Map();let pinch=null;
+const mpos=ev=>{const r=cv.getBoundingClientRect();return P(ev.clientX-r.left,ev.clientY-r.top)};
+cv.addEventListener('pointerdown',ev=>{
+ const m=mpos(ev);touch=ev.pointerType==='touch';cv.setPointerCapture(ev.pointerId);ptrs.set(ev.pointerId,m);
+ if(ptrs.size===2){const [p1,p2]=[...ptrs.values()];pinch={d:dist(p1,p2),m:mid(p1,p2)};if(drag&&drag.k==='move'&&drag.moved)after();drag=null;draw();return}
+ if(ev.button===1||tool==='pan'||spaceDown){ev.preventDefault();drag={k:'pan',m};cv.style.cursor='grabbing';return}
+ if(ev.button===2){if(tool==='room'&&pts.length>=3)finishRoom();pts=[];draw();return}
+ if(ev.button!==0)return;
+ const w=toW(m);
+ if(tool==='select'){
+  const h=hit(w);
+  if(h){if(ev.shiftKey){sel.has(h)?sel.delete(h):sel.add(h)}else if(!sel.has(h))sel=new Set([h]);
+   const st=snapPt(w,false,sel).p;drag={k:'move',last:st,moved:false}}
+  else{if(!ev.shiftKey)sel.clear();drag={k:'box',m0:m,m1:m}}
+  panel();draw();return}
+ snap=snapPt(w,ev.shiftKey);cur=snap.p;
+ if(touch){drag={k:'aim'};$('xy').textContent=`X ${fmt(cur.x)}  Y ${fmt(cur.y)}`;draw();return} /* 指を離した位置で確定 */
+ clickPt(cur);draw();
+});
+cv.addEventListener('pointermove',ev=>{
+ const m=mpos(ev);shiftNow=ev.shiftKey;
+ if(ptrs.has(ev.pointerId))ptrs.set(ev.pointerId,m);
+ if(pinch&&ptrs.size===2){const [p1,p2]=[...ptrs.values()],d=dist(p1,p2),c=mid(p1,p2);view.ox+=c.x-pinch.m.x;view.oy+=c.y-pinch.m.y;zoomAt(c,d/pinch.d);pinch={d,m:c};return}
+ const w=toW(m);
+ if(drag&&drag.k==='pan'){view.ox+=m.x-drag.m.x;view.oy+=m.y-drag.m.y;drag.m=m;draw();return}
+ if(drag&&drag.k==='box'){drag.m1=m;draw();return}
+ if(drag&&drag.k==='move'){const p=snapPt(w,false,sel).p,d=sub(p,drag.last);
+  if(len(d)>0){if(!drag.moved){pushUndo();drag.moved=true}for(const e of sel)mapPts(e,q=>add(q,d));drag.last=p}
+  $('xy').textContent=`X ${fmt(p.x)}  Y ${fmt(p.y)}`;draw();return}
+ snap=snapPt(w,ev.shiftKey);cur=snap.p;
+ hover=tool==='select'?hit(w):null;
+ $('xy').textContent=`X ${fmt(cur.x)}  Y ${fmt(cur.y)}`;draw();
+});
+function up(ev){
+ ptrs.delete(ev.pointerId);if(ptrs.size<2)pinch=null;
+ if(!drag)return;
+ if(drag.k==='aim'){drag=null;if(ev.type==='pointerup'&&drawing())clickPt(cur);draw();return}
+ if(drag.k==='box'){const a=toW(drag.m0),b=toW(drag.m1);
+  if(Math.abs(drag.m1.x-drag.m0.x)>3||Math.abs(drag.m1.y-drag.m0.y)>3){const win=drag.m1.x>drag.m0.x,x0=Math.min(a.x,b.x),x1=Math.max(a.x,b.x),y0=Math.min(a.y,b.y),y1=Math.max(a.y,b.y);
+   for(const e of ents){if(!vis(e))continue;const bb=bbox([e]);
+    if(win?(bb.x0>=x0&&bb.x1<=x1&&bb.y0>=y0&&bb.y1<=y1):(bb.x0<=x1&&bb.x1>=x0&&bb.y0<=y1&&bb.y1>=y0))sel.add(e)}}
+  panel()}
+ if(drag.k==='move'&&drag.moved)after();
+ drag=null;setCursor();draw();
+}
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('pointerleave',ev=>{if(!drag&&ev.pointerType!=='touch'){hover=null;snap=null;draw()}});
+cv.addEventListener('wheel',ev=>{ev.preventDefault();zoomAt(mpos(ev),Math.exp(-ev.deltaY*.0015))},{passive:false});
+cv.addEventListener('contextmenu',ev=>ev.preventDefault());
+
+/* ---------- keyboard / command line ---------- */
+function runCmd(s){
+ s=s.trim();if(!s)return;
+ const m=s.split(/[,\s]+/).map(Number);
+ if(m.some(isNaN)||m.length>2){toast('「長さ」か「x,y」の形で入力してください');return}
+ if(!drawing()){toast('作図ツールを選んでから入力してください');return}
+ if(!pts.length){if(m.length===2){clickPt(P(m[0],m[1]));draw()}else toast('最初の点は「x,y」で指定します');return}
+ const last=pts[pts.length-1];
+ if(m.length===2)clickPt(add(last,P(m[0],m[1])));
+ else{let d=sub(cur,last);if(len(d)<1e-9)d=P(1,0);clickPt(add(last,mul(unit(d),m[0])))}
+ draw();
+}
+cmd.addEventListener('keydown',ev=>{if(ev.isComposing)return;if(ev.key==='Enter'){ev.preventDefault();runCmd(cmd.value);cmd.value='';cmd.blur()}else if(ev.key==='Escape'){cmd.value=''}});
+addEventListener('keydown',ev=>{
+ const tg=ev.target;
+ if(tg.closest&&tg.closest('input,select,textarea')){if(ev.key==='Escape')tg.blur();return}
+ if($('dlg').open)return;
+ const k=ev.key,ctrl=ev.ctrlKey||ev.metaKey;
+ if(ctrl){const kl=k.toLowerCase();
+  if(kl==='z'){ev.preventDefault();ev.shiftKey?doRedo():doUndo()}
+  else if(kl==='y'){ev.preventDefault();doRedo()}
+  else if(kl==='a'){ev.preventDefault();setTool('select');sel=new Set(ents.filter(vis));panel();draw()}
+  else if(kl==='d'){ev.preventDefault();act('dup')}
+  else if(kl==='s'){ev.preventDefault();save();download('plan.json',toJSON(),'application/json')}
+  return}
+ if(k===' '){ev.preventDefault();if(!spaceDown){spaceDown=true;cv.style.cursor='grab'}return}
+ if(k==='F8'){ev.preventDefault();opt.ortho=!opt.ortho;togglesUI();return}
+ if(k==='Escape'){if(pts.length)pts=[];else{sel.clear();panel()}closeSide();draw();return}
+ if(k==='Enter'){if(tool==='room')finishRoom();else pts=[];draw();return}
+ if(k==='Delete'||k==='Backspace'){if(sel.size){ev.preventDefault();act('del')}return}
+ if(/^[0-9.,\-]$/.test(k)&&drawing()){ev.preventDefault();cmd.value+=k;cmd.focus();return}
+ const u=k.toUpperCase();
+ if(u==='F'){const ds=[...sel].filter(e=>e.t==='door');if(ds.length)commit(()=>ds.forEach(e=>e.flip=!e.flip));else{opt.doorFlip=!opt.doorFlip;togglesUI();draw()}return}
+ if(u==='Z'){fit();return}
+ const t=TOOLS.find(x=>x[2]===u);if(t)setTool(t[0]);
+});
+addEventListener('keyup',ev=>{if(ev.key===' '){spaceDown=false;setCursor()}});
+
+/* ---------- UI ---------- */
+$('tools').innerHTML=TOOLS.map(([id,l,k])=>`<button class="tool" data-tool="${id}" title="${l} (${k})" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="${ICON[id]}"/></svg><span>${l}<span class="key"> ${k}</span></span></button>`).join('');
+$('tools').addEventListener('click',ev=>{const b=ev.target.closest('[data-tool]');if(b)setTool(b.dataset.tool)});
+function setCursor(){cv.style.cursor=tool==='pan'||spaceDown?'grab':drawing()?'none':'default'}
+function setTool(t){tool=t;pts=[];hover=null;document.querySelectorAll('.tool').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));
+ $('hint').textContent=TOOLS.find(x=>x[0]===t)[3];setCursor();draw()}
+function togglesUI(){$('tGrid').setAttribute('aria-pressed',opt.showGrid);$('tSnap').setAttribute('aria-pressed',opt.snap);$('tOrtho').setAttribute('aria-pressed',opt.ortho);
+ $('bFlip').textContent=(opt.doorFlip?'反転':'標準')+' (F)';$('bFlip').setAttribute('aria-pressed',opt.doorFlip);$('iWall').value=opt.wallW;$('sGrid').value=opt.grid}
+$('tGrid').onclick=()=>{opt.showGrid=!opt.showGrid;togglesUI();draw()};
+$('tSnap').onclick=()=>{opt.snap=!opt.snap;togglesUI()};
+$('tOrtho').onclick=()=>{opt.ortho=!opt.ortho;togglesUI()};
+$('bFlip').onclick=()=>{opt.doorFlip=!opt.doorFlip;togglesUI();draw()};
+$('iWall').onchange=()=>{const v=+$('iWall').value;if(v>0){opt.wallW=v;save()}togglesUI()};
+$('wallChips').innerHTML=[90,105,120,150,180].map(v=>`<button type="button" data-w="${v}">${v}</button>`).join('');
+$('wallChips').onclick=ev=>{const b=ev.target.closest('[data-w]');if(b){opt.wallW=+b.dataset.w;save();togglesUI()}};
+$('sGrid').onchange=()=>{opt.grid=+$('sGrid').value;save();draw()};
+function btns(){$('bUndo').disabled=!undo.length;$('bRedo').disabled=!redo.length}
+$('bUndo').onclick=doUndo;$('bRedo').onclick=doRedo;$('bFit').onclick=fit;
+$('bNew').onclick=()=>{if(!ents.length)return;commit(()=>{ents=[];sel.clear()});toast('白紙にしました（元に戻すで復元できます）')};
+$('bPanel').onclick=()=>$('side').classList.toggle('open');
+$('fab').addEventListener('click',ev=>{const b=ev.target.closest('[data-f]');if(!b)return;const f=b.dataset.f;
+ if(f==='done'){if(tool==='room')finishRoom();else pts=[]}
+ else if(f==='cancel')pts=[];
+ else if(f==='props')openSide();
+ else act(f);
+ draw()});
+function openSide(){if(matchMedia('(max-width:820px)').matches)$('side').classList.add('open')}
+function closeSide(){$('side').classList.remove('open')}
+let tt=0;function toast(s){const t=$('toast');t.textContent=s;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2600)}
+
+const ACC={
+ len:{l:'長さ mm',get:e=>dist(e.a,e.b),set:(e,v)=>{if(v>0)e.b=add(e.a,mul(unit(sub(e.b,e.a)),v))}},
+ ang:{l:'角度 °',get:e=>Math.atan2(e.b.y-e.a.y,e.b.x-e.a.x)*180/Math.PI,set:(e,v)=>{const L=dist(e.a,e.b),r=v*Math.PI/180;e.b=add(e.a,P(Math.cos(r)*L,Math.sin(r)*L))}},
+ w:{l:'厚さ mm',get:e=>e.w,set:(e,v)=>{if(v>0)e.w=v}},
+ rw:{l:'幅 mm',get:e=>Math.abs(e.b.x-e.a.x),set:(e,v)=>{if(v>0)e.b=P(e.a.x+(e.b.x>=e.a.x?v:-v),e.b.y)}},
+ rh:{l:'高さ mm',get:e=>Math.abs(e.b.y-e.a.y),set:(e,v)=>{if(v>0)e.b=P(e.b.x,e.a.y+(e.b.y>=e.a.y?v:-v))}},
+ r:{l:'半径 mm',get:e=>e.r,set:(e,v)=>{if(v>0)e.r=v}},
+ o:{l:'離れ mm',get:e=>e.o,set:(e,v)=>{e.o=v}},
+ h:{l:'文字高 mm',get:e=>e.h,set:(e,v)=>{if(v>0)e.h=v}},
+ s:{l:'文字',text:1,get:e=>e.s,set:(e,v)=>{e.s=v}},
+ name:{l:'室名',text:1,get:e=>e.name,set:(e,v)=>{e.name=v}},
+ tang:{l:'角度 °',get:e=>(e.ang||0)*180/Math.PI,set:(e,v)=>{e.ang=v*Math.PI/180}},
+ area:{l:'面積',ro:1,get:e=>`${area(e).toFixed(2)}㎡（${(area(e)/1.62).toFixed(1)}帖）`}};
+const FIELDS={line:['len','ang'],wall:['len','ang','w'],door:['len','w'],win:['len','w'],rect:['rw','rh'],circle:['r'],dim:['len','o','h'],text:['s','h','tang'],room:['name','h','area']};
+function panel(){
+ const box=$('props'),arr=[...sel];
+ if(!arr.length){box.innerHTML='<p class="mute">何も選択されていません。図形をクリックすると寸法や属性を編集できます。</p>';return}
+ let h='';
+ if(arr.length===1){const e=arr[0];h+=`<div class="kind">${NAMES[e.t]}</div>`;
+  for(const k of FIELDS[e.t]){const f=ACC[k],v=f.get(e);
+   h+=`<label class="fld"><span>${f.l}</span>${f.ro?`<output>${esc(v)}</output>`:`<input data-k="${k}" ${f.text?'type="text"':'type="number" step="any"'} value="${esc(f.text?v:rnd(v))}">`}</label>`}}
+ else h+=`<div class="kind">${arr.length} 個を選択中</div>`;
+ const ly=arr.every(e=>e.lay===arr[0].lay)?arr[0].lay:'';
+ h+=`<label class="fld"><span>レイヤー</span><select id="pLay">${ly?'':'<option value="">（混在）</option>'}${LAYERS.map(l=>`<option value="${l.id}" ${l.id===ly?'selected':''}>${l.name}</option>`).join('')}</select></label>`;
+ h+=`<div class="row">${arr.some(e=>e.t==='door')?'<button data-act="flip">開き反転</button>':''}<button data-act="dup">複製</button><button data-act="rot">90°回転</button><button data-act="mir">左右反転</button><button data-act="del" class="danger">削除</button></div>`;
+ box.innerHTML=h;
+ const e=arr[0];let dirty=false;
+ box.querySelectorAll('input[data-k]').forEach(inp=>{const f=ACC[inp.dataset.k];
+  inp.addEventListener('focus',()=>{dirty=false});
+  inp.addEventListener('input',()=>{const v=f.text?inp.value:parseFloat(inp.value);if(!f.text&&!isFinite(v))return;if(!dirty){pushUndo();dirty=true;btns()}f.set(e,v);save();draw()});
+  inp.addEventListener('change',()=>{panel();layersUI()})});
+ const ls=$('pLay');ls.onchange=()=>{if(ls.value)commit(()=>arr.forEach(x=>x.lay=ls.value))};
+}
+$('props').addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');if(b)act(b.dataset.act)});
+function act(a){
+ const arr=[...sel];if(!arr.length)return;
+ if(a==='del')return commit(()=>{ents=ents.filter(e=>!sel.has(e));sel.clear()});
+ if(a==='flip')return commit(()=>arr.forEach(e=>{if(e.t==='door')e.flip=!e.flip}));
+ if(a==='dup'){const off=opt.grid,cl=arr.map(e=>{const c=JSON.parse(JSON.stringify(e));mapPts(c,p=>add(p,P(off,-off)));return c});return commit(()=>{ents.push(...cl);sel=new Set(cl)})}
+ const b=bbox(arr),c=P((b.x0+b.x1)/2,(b.y0+b.y1)/2);
+ if(a==='rot')commit(()=>arr.forEach(e=>{mapPts(e,p=>{const d=sub(p,c);return add(c,P(-d.y,d.x))});if(e.t==='text')e.ang=(e.ang||0)+Math.PI/2}));
+ if(a==='mir')commit(()=>arr.forEach(e=>{mapPts(e,p=>P(2*c.x-p.x,p.y));if(e.t==='door')e.flip=!e.flip;if(e.t==='dim')e.o=-e.o}));
+}
+function layersUI(){
+ $('layers').innerHTML=LAYERS.map(l=>`<div class="lay ${l.id===curLayer?'cur':''}"><input type="checkbox" data-vis="${l.id}" ${l.vis?'checked':''} aria-label="${l.name}を表示"><i style="background:var(${l.col})"></i><button data-cur="${l.id}" title="線・矩形・円をこのレイヤーに描く">${l.name}</button><span class="num mute">${ents.filter(e=>e.lay===l.id).length}</span></div>`).join('');
+}
+$('layers').addEventListener('click',ev=>{const b=ev.target.closest('[data-cur]');if(b){curLayer=b.dataset.cur;layersUI()}});
+$('layers').addEventListener('change',ev=>{const c=ev.target.closest('[data-vis]');if(c){LAYERS.find(l=>l.id===c.dataset.vis).vis=c.checked;sel=new Set([...sel].filter(vis));save();panel();draw()}});
+
+/* ---------- file I/O ---------- */
+let dl=null;
+try{if(window.claude&&claude.use)claude.use('downloads').then(d=>{dl=d}).catch(()=>{})}catch(_){}
+function dataBlob(u){const b=atob(u.split(',')[1]),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return new Blob([a],{type:'image/png'})}
+function download(name,data,type){
+ if(dl){const fn=name.endsWith('.dxf')?name+'.txt':name,d=data.startsWith('data:')?dataBlob(data):data;
+  dl.save({filename:fn,data:d}).then(()=>toast(fn.endsWith('.txt')?`${fn} を保存しました（拡張子を .dxf に変えて使ってください）`:`${fn} を保存しました`))
+   .catch(e=>toast(e&&e.code==='declined'?'保存をキャンセルしました':'保存できませんでした。書き出し→コピーを使ってください'));return}
+ /* iPhone/iPad：共有シートから「ファイルに保存」やAirDropで渡す */
+ if(coarse.matches&&navigator.canShare){try{const blob=data.startsWith('data:')?dataBlob(data):new Blob([data],{type}),file=new File([blob],name,{type:blob.type});
+  if(navigator.canShare({files:[file]})){navigator.share({files:[file]}).catch(e=>{if(!e||e.name!=='AbortError')toast('共有できませんでした。書き出し→コピーを使ってください')});return}}catch(_){}}
+ try{const url=data.startsWith&&data.startsWith('data:')?data:URL.createObjectURL(new Blob([data],{type}));const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();toast(`${name} を保存しました（止められた場合は書き出し→コピー）`)}
+ catch(_){toast('ダウンロードできませんでした。書き出し→コピーを使ってください')}
+}
+async function copy(t){try{await navigator.clipboard.writeText(t);toast('コピーしました')}
+ catch(_){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(_e){}ta.remove();toast(ok?'コピーしました':'コピーできませんでした')}}
+function toDXF(){
+ const o=[],g=(c,v)=>o.push(c,v),n=v=>String(Math.round(v*1000)/1000),deg=r=>n(r*180/Math.PI);
+ g(0,'SECTION');g(2,'HEADER');g(9,'$ACADVER');g(1,'AC1009');g(0,'ENDSEC');
+ g(0,'SECTION');g(2,'ENTITIES');
+ for(const e of ents){const L=layerOf(e);for(const p of prims(e)){
+  if(p.k==='L'){g(0,'LINE');g(8,L.dxf);g(62,L.aci);g(10,n(p.p.x));g(20,n(p.p.y));g(30,0);g(11,n(p.q.x));g(21,n(p.q.y));g(31,0)}
+  else if(p.k==='C'){g(0,'CIRCLE');g(8,L.dxf);g(62,L.aci);g(10,n(p.c.x));g(20,n(p.c.y));g(30,0);g(40,n(p.r))}
+  else if(p.k==='A'){g(0,'ARC');g(8,L.dxf);g(62,L.aci);g(10,n(p.c.x));g(20,n(p.c.y));g(30,0);g(40,n(p.r));g(50,deg(p.a0));g(51,deg(p.a1))}
+  else if(p.k==='T'){g(0,'TEXT');g(8,L.dxf);g(62,L.aci);g(10,n(p.p.x));g(20,n(p.p.y));g(30,0);g(40,n(p.h));g(1,p.s);g(50,deg(p.ang));
+   if(p.al==='center'){g(72,1);g(11,n(p.p.x));g(21,n(p.p.y));g(31,0)}}}}
+ g(0,'ENDSEC');g(0,'EOF');return o.join('\r\n')+'\r\n';
+}
+function toPNG(){clean=true;render();const u=cv.toDataURL('image/png');clean=false;draw();return u}
+$('bExport').onclick=()=>$('dlg').showModal();
+$('dlg').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;
+ if(b.dataset.ex==='dxf')download('plan.dxf',toDXF(),'application/dxf');
+ if(b.dataset.ex==='json')download('plan.json',toJSON(),'application/json');
+ if(b.dataset.ex==='png')download('plan.png',toPNG(),'image/png');
+ if(b.dataset.cp==='dxf')copy(toDXF());
+ if(b.dataset.cp==='json')copy(toJSON())});
+$('fOpen').addEventListener('change',ev=>{const f=ev.target.files[0];if(!f)return;const r=new FileReader();
+ r.onload=()=>{try{const d=JSON.parse(r.result),list=clean_(d.ents);if(!list.length)throw 0;commit(()=>{ents=list;sel.clear()});fit();toast(`${f.name} を開きました`)}catch(_){toast('読み込めませんでした（Plan 2D の JSON のみ対応）')}};
+ r.readAsText(f);ev.target.value=''});
+
+/* ---------- start ---------- */
+if(!load())ents=sample();
+colors();togglesUI();setTool('select');panel();layersUI();btns();scaleUI();
+new MutationObserver(colors).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',colors);
+if(document.fonts)document.fonts.ready.then(draw);
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
