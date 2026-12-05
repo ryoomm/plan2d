@@ -86,14 +86,13 @@ footer{grid-area:foot;display:flex;align-items:center;gap:8px;flex-wrap:wrap;pad
 .tg[aria-pressed=true]{background:var(--accs);border-color:var(--acc);color:var(--acc)}
 #toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:8px 14px;border-radius:6px;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
-#empty{position:absolute;inset:auto 0 40%;text-align:center;color:var(--mute);pointer-events:none;font-size:16px}
 dialog{border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);padding:20px 22px;width:min(560px,92vw)}
 dialog::backdrop{background:rgba(0,0,0,.35)}
 dialog h3{font-size:22px;margin:0 0 6px}
 .exrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
 .exrow span{display:block;color:var(--mute)}
 .only-narrow{display:none}
-@media(max-width:820px){
+@media(max-width:820px),(max-height:500px){
  body{grid-template:"top" auto "tools" auto "stage" minmax(0,1fr) "foot" auto/minmax(0,1fr)}
  #tools{flex-direction:row;border-right:0;border-bottom:1px solid var(--line);padding:4px 6px}
  .tool{min-width:58px;flex:none}
@@ -112,6 +111,22 @@ dialog h3{font-size:22px;margin:0 0 6px}
  footer .tg{padding:6px 8px}
  #hint{flex-basis:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
  .cmd input{width:96px}
+}
+/* スマホ横向き：上下を細くし、ツールは左の細い列に。パネルは引き出し式 */
+@media(max-height:500px) and (orientation:landscape){
+ body{grid-template:"top top" auto "tools stage" minmax(0,1fr) "foot foot" auto/auto minmax(0,1fr)}
+ #tools{flex-direction:column;border-bottom:0;border-right:1px solid var(--line);padding:3px}
+ .tool{min-width:0;width:52px;min-height:40px;padding:3px 2px;font-size:11px;gap:0}
+ .tool svg{width:18px;height:18px}
+ .brand b{display:none}
+ .brand svg{width:22px;height:22px}
+ header.top{padding:2px 8px;border-bottom-width:1px}
+ .acts button,.acts .btn{min-height:30px;padding:3px 8px}
+ footer{padding:2px 8px;flex-wrap:nowrap}
+ footer button,footer .tg{min-height:30px;padding:3px 8px}
+ #hint{flex:1 1 auto}
+ footer input{min-height:30px;padding:2px 6px}
+ .cmd{white-space:nowrap;flex:none}
 }
 @media(max-width:480px){.brand b{display:none}}
 @media(pointer:coarse){.key{display:none}#toast{top:12px;bottom:auto}}
@@ -141,7 +156,6 @@ dialog h3{font-size:22px;margin:0 0 6px}
 
 <main id="stage">
   <canvas id="cv" aria-label="図面キャンバス"></canvas>
-  <div id="empty" hidden>白紙の図面です。左の「壁」ツールから描き始めてください。</div>
   <div id="toast" role="status"></div>
   <div id="fab" hidden>
     <button data-f="done" class="primary">完了</button>
@@ -246,7 +260,7 @@ const TOOLLAY={wall:'wall',door:'fix',win:'fix',dim:'dim',text:'txt',room:'txt'}
 let ents=[],sel=new Set(),tool='select',pts=[],cur={x:0,y:0},snap=null,hover=null,curLayer='0';
 let undo=[],redo=[],drag=null,spaceDown=false,raf=0,W=0,H=0,dpr=1,fitted=false,clean=false,shiftNow=false,touch=false;
 const tol=()=>touch?2.5:1; /* 指はマウスより粗いので、つかむ・吸着する範囲を広げる */
-const coarse=matchMedia('(pointer:coarse)'),narrow=matchMedia('(max-width:820px)');
+const coarse=matchMedia('(pointer:coarse)'),narrow=matchMedia('(max-width:820px),(max-height:500px)');
 /* 下絵：{src:画像dataURL, x,y:左下の位置mm, w:幅mm, op:濃さ, vis:表示} */
 const BGKEY='plan2d.bg';let bg=null,bgImg=null,calA=null,calB=null;
 const HINT={calib:'下絵の上で、長さが分かっている2点をクリック（例：寸法の書いてある壁の両端）→ 実際の長さを入力',
@@ -448,7 +462,6 @@ function render(){
  walls.forEach((e,i)=>{if(sel.has(e)||e===hover){ctx.strokeStyle=C['--acc'];ctx.lineWidth=sel.has(e)?2:1.2;poly(wp[i]);ctx.stroke()}});
  for(const e of V){if(e.t==='wall')continue;const on=sel.has(e);ctx.strokeStyle=ctx.fillStyle=on?C['--acc']:C[layerOf(e).col];ctx.lineWidth=on?2:e===hover?1.8:1.2;
   for(const p of prims(e)){if(e.t==='room'&&p.k==='L'&&!on&&e!==hover)continue;drawPrim(p)}}
- $('empty').hidden=ents.length>0;
  if(clean)return;
  if(pts.length&&drawing()){
   ctx.strokeStyle=ctx.fillStyle=C['--acc'];ctx.lineWidth=1.4;
@@ -612,7 +625,7 @@ $('fab').addEventListener('click',ev=>{const b=ev.target.closest('[data-f]');if(
  else if(f==='props')openSide();
  else act(f);
  draw()});
-function openSide(){if(matchMedia('(max-width:820px)').matches)$('side').classList.add('open')}
+function openSide(){if(narrow.matches)$('side').classList.add('open')}
 function closeSide(){$('side').classList.remove('open')}
 let tt=0;function toast(s){const t=$('toast');t.textContent=s;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2600)}
 
