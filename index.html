@@ -91,6 +91,11 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 dialog h3{font-size:22px;margin:0 0 6px}
 .exrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
 .exrow span{display:block;color:var(--mute)}
+textarea{font:inherit;font-size:16px;width:100%;min-height:76px;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);resize:vertical}
+#aiOut .msg{white-space:pre-wrap;margin:12px 0 4px}
+#aiSet{margin-top:14px;border-top:1px solid var(--line);padding-top:8px}
+#aiSet summary{cursor:pointer;color:var(--mute)}
+#aiSet a{color:var(--acc)}
 .only-narrow{display:none}
 @media(max-width:820px),(max-height:500px){
  body{grid-template:"top" auto "tools" auto "stage" minmax(0,1fr) "foot" auto/minmax(0,1fr)}
@@ -143,6 +148,7 @@ dialog h3{font-size:22px;margin:0 0 6px}
     <button id="bNew">新規</button>
     <label class="btn">開く<input type="file" id="fOpen" accept=".json,application/json" hidden></label>
     <label class="btn" title="写真を撮る・選んで背景に置く">下絵<input type="file" accept="image/*" data-bgfile hidden></label>
+    <button id="bAI" title="言葉で指示して描く・直す（Gemini）">AI</button>
     <button id="bExport" class="primary">書き出し</button>
     <span class="sep wide"></span>
     <button id="bUndo" title="Ctrl+Z">元に戻す</button>
@@ -188,6 +194,7 @@ dialog h3{font-size:22px;margin:0 0 6px}
   <ul class="help">
     <li>タッチ：1本指でなぞって位置を合わせ、指を離すと点が決まる（拡大鏡で確認）。2本指でズーム・移動</li>
     <li>下絵：写真を置き →「縮尺合わせ」で寸法の分かる2点と実長を指定 →「位置合わせ」で図面に重ねて、上からなぞる</li>
+    <li>AI：言葉で指示して描く・直す（Gemini の無料 API キーが必要。初回は「AI」→ 設定で入力）</li>
     <li>ホイールでズーム、中ボタンか <kbd>Space</kbd>+ドラッグでパン</li>
     <li>描画中に数字を打つと長さ指定、<kbd>Enter</kbd> で確定。「910,455」は相対座標</li>
     <li><kbd>Shift</kbd> 押下中、または <kbd>F8</kbd> で直交モード</li>
@@ -223,6 +230,21 @@ dialog h3{font-size:22px;margin:0 0 6px}
     <label class="fld"><span>長さ mm</span><input id="calLen" type="number" inputmode="decimal" min="1" step="any"></label>
     <div class="row"><button value="ok" class="primary">合わせる</button><button type="button" id="calNo">やめる</button></div>
   </form>
+</dialog>
+
+<dialog id="aiDlg">
+  <h3>AIに頼む</h3>
+  <p class="mute" id="aiSel"></p>
+  <textarea id="aiIn" rows="3" placeholder="例：右側に6帖の洋室を追加 ／ この部屋を8帖に広げて ／ 北の壁に幅1650の窓"></textarea>
+  <div class="row"><button type="button" id="aiGo" class="primary">送る</button><button type="button" id="aiClose">閉じる</button></div>
+  <div id="aiOut"></div>
+  <details id="aiSet"><summary>設定（Gemini の API キー）</summary>
+    <label class="fld"><span>APIキー</span><input id="aiKey" type="password" autocomplete="off" spellcheck="false" placeholder="AIza…"></label>
+    <label class="fld"><span>モデル</span><input id="aiModel" list="aiModels" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+    <datalist id="aiModels"></datalist>
+    <div class="row"><button type="button" id="aiSave" class="primary">保存</button><button type="button" id="aiList">モデル一覧</button><button type="button" id="aiDel" class="danger">キーを削除</button></div>
+    <p class="mute">キーは <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> で無料で作れます。キーはこの端末の中だけに保存されます。無料枠で送った図面は、Google の改善に使われることがあります。</p>
+  </details>
 </dialog>
 
 <script>
@@ -577,7 +599,7 @@ cmd.addEventListener('keydown',ev=>{if(ev.isComposing)return;if(ev.key==='Enter'
 addEventListener('keydown',ev=>{
  const tg=ev.target;
  if(tg.closest&&tg.closest('input,select,textarea')){if(ev.key==='Escape')tg.blur();return}
- if($('dlg').open||$('calDlg').open)return;
+ if($('dlg').open||$('calDlg').open||$('aiDlg').open)return;
  const k=ev.key,ctrl=ev.ctrlKey||ev.metaKey;
  if(ctrl){const kl=k.toLowerCase();
   if(kl==='z'){ev.preventDefault();ev.shiftKey?doRedo():doUndo()}
@@ -716,6 +738,163 @@ $('calDlg').addEventListener('close',()=>{const v=parseFloat($('calLen').value);
  if($('calDlg').returnValue==='ok'&&v>0&&bg&&calA){const f=v/dist(calA,calB),o=calA;
   bg.x=o.x+(bg.x-o.x)*f;bg.y=o.y+(bg.y-o.y)*f;bg.w*=f;bgSave();fitBox(bgRect());toast('縮尺を合わせました。必要なら「位置合わせ」で図面に重ねます')}
  $('calDlg').returnValue='';setTool('select')});
+
+/* ---------- AI（言葉で指示 → Gemini API が操作を返す → 確認してから反映） ----------
+   キーは端末の localStorage にだけ保存する。HTML には絶対に書かない（公開リポジトリのため） */
+const AIKEY='plan2d.ai',AIURL='https://generativelanguage.googleapis.com/v1beta/models';
+const ai={key:'',model:'gemini-flash-latest'};
+try{Object.assign(ai,JSON.parse(localStorage.getItem(AIKEY)||'{}'))}catch(_){}
+let aiPlan=null,aiCtl=null;
+function aiSaveCfg(){try{localStorage.setItem(AIKEY,JSON.stringify(ai))}catch(_){}}
+const AISYS=`あなたは建築2D CAD「Plan 2D」の作図アシスタントです。ユーザーの日本語の指示を、図面を変更する操作のJSONに変換します。
+
+# 座標
+- 単位は mm。x は右（東）、y は上（北）が正。画面の上が北。
+- 点は [x, y] の配列。
+
+# 図形の形式
+- 壁: {"t":"wall","a":[x,y],"b":[x,y],"w":壁厚}  a,b は壁芯の両端。外壁は150、間仕切りは120が目安（指定がなければ「壁厚の設定」の値）。部屋を囲む壁は角で端点をぴったり共有させる。同じ位置に壁を二重に作らない。
+- ドア: {"t":"door","a":吊元,"b":開口の反対端,"flip":false}  必ず壁芯の線上に置く。幅は通常780〜910。flip で開く向きが反対の側になる。
+- 窓: {"t":"win","a":[x,y],"b":[x,y]}  必ず壁芯の線上に置く。
+- 部屋: {"t":"room","pts":[[x,y],...],"name":"室名"}  壁芯で囲まれた多角形。面積と帖数はアプリが自動で表示する。
+- 寸法: {"t":"dim","a":[x,y],"b":[x,y],"o":離れ}  o は a→b の向きの左側が正。
+- 文字: {"t":"text","p":[x,y],"s":"文字","h":250}
+- 線: {"t":"line","a":..,"b":..} ／ 矩形: {"t":"rect","a":角,"b":対角} ／ 円: {"t":"circle","c":[x,y],"r":半径}
+
+# 日本の木造の基準
+- 基本の寸法は 910mm（1間=1820、半間=455）の倍数。
+- 1帖 ≒ 1.62㎡。4.5帖=2730×2730、6帖=2730×3640、8帖=3640×3640、10帖=3640×4550。
+- 新しい部屋は既存の建物に接するように置き、接する部分は既存の壁を共有する（新しく作らない）。
+
+# 出力
+次の形の JSON だけを返す：
+{"message":"何をしたかの短い日本語の説明","ops":[操作, ...]}
+操作の種類：
+- {"op":"add","ent":図形}
+- {"op":"update","id":番号,"set":{変えるキーだけ}}
+- {"op":"delete","id":番号}
+id は「現在の図面」の番号。部屋の大きさを変えるときは、部屋の pts だけでなく、関係する壁・窓・ドア・寸法も合わせて動かす。
+指示があいまいなら妥当な案で作り、前提を message で説明する。できない指示なら ops を空にして message で理由を説明する。`;
+const RP=p=>[Math.round(p.x),Math.round(p.y)];
+function toAI(e){switch(e.t){
+ case 'wall':return {t:'wall',a:RP(e.a),b:RP(e.b),w:e.w};
+ case 'door':return {t:'door',a:RP(e.a),b:RP(e.b),flip:!!e.flip};
+ case 'win':return {t:'win',a:RP(e.a),b:RP(e.b)};
+ case 'room':return {t:'room',pts:e.pts.map(RP),name:e.name};
+ case 'dim':return {t:'dim',a:RP(e.a),b:RP(e.b),o:Math.round(e.o)};
+ case 'text':return {t:'text',p:RP(e.p),s:e.s,h:Math.round(e.h)};
+ case 'circle':return {t:'circle',c:RP(e.c),r:Math.round(e.r)};
+ default:return {t:e.t,a:RP(e.a),b:RP(e.b)}}}
+const aiNum=v=>typeof v==='number'?v:typeof v==='string'&&v.trim()!==''?+v:NaN;
+function aiPt(v){if(v&&typeof v==='object'&&!Array.isArray(v))v=[v.x,v.y];
+ if(!Array.isArray(v))return null;const x=aiNum(v[0]),y=aiNum(v[1]);return isFinite(x)&&isFinite(y)?P(x,y):null}
+/* ドア・窓は少しずれていても一番近い壁の芯に乗せ直す */
+function onWall(a,b){let best=null,bd=150;const m=mid(a,b);
+ for(const o of ents)if(o.t==='wall'){const d=segDist(m,o.a,o.b);if(d<bd){bd=d;best=o}}
+ return best?[nearestOnSeg(a,best.a,best.b),nearestOnSeg(b,best.a,best.b),best]:[a,b,null]}
+/* AI の答えは信用せず、形を一つずつ確かめてからアプリの図形に変換する */
+function fromAI(o){
+ if(!o||typeof o!=='object'||!NAMES[o.t])return null;
+ const t=o.t,lay=TOOLLAY[t]||(LAYERS.some(l=>l.id===o.lay)?o.lay:'0'),pos=(v,d)=>{v=aiNum(v);return v>0?v:d};
+ if(t==='circle'){const c=aiPt(o.c),r=aiNum(o.r);return c&&r>0?{t,lay,c,r}:null}
+ if(t==='text'){const p=aiPt(o.p);return p?{t,lay,p,s:String(o.s==null?'テキスト':o.s),h:pos(o.h,250),ang:0}:null}
+ if(t==='room'){if(!Array.isArray(o.pts))return null;const q=o.pts.map(aiPt);
+  return q.length>=3&&q.every(Boolean)?{t,lay,pts:q,name:String(o.name==null?'室名':o.name),h:pos(o.h,220)}:null}
+ let a=aiPt(o.a),b=aiPt(o.b);if(!a||!b||dist(a,b)<1)return null;
+ if(t==='line'||t==='rect')return {t,lay,a,b};
+ if(t==='wall')return {t,lay,a,b,w:pos(o.w,opt.wallW)};
+ if(t==='dim'){const off=aiNum(o.o);return {t,lay,a,b,o:isFinite(off)?off:600,h:180}}
+ const r=onWall(a,b);a=r[0];b=r[1];if(dist(a,b)<1)return null;
+ const w=r[2]?r[2].w:opt.wallW;
+ return t==='door'?{t,lay,a,b,w,flip:!!o.flip}:{t,lay,a,b,w}}
+function aiUser(text){
+ const list=ents.map((e,i)=>`${i}: ${JSON.stringify(toAI(e))}`).join('\n')||'（空）';
+ const ids=[...sel].map(e=>ents.indexOf(e)).filter(i=>i>=0),b=ents.length?bbox(ents):null;
+ return `現在の図面（id: 図形）:\n${list}\n\n選択中のid: ${ids.length?JSON.stringify(ids):'なし'}（「これ」「この」「選んだ」は選択中の図形を指す）\n`+
+  (b?`図面の範囲: x ${Math.round(b.x0)}〜${Math.round(b.x1)}, y ${Math.round(b.y0)}〜${Math.round(b.y1)}\n`:'')+
+  `壁厚の設定: ${opt.wallW}mm\n\n指示: ${text}`}
+function aiErr(s,m){
+ if(s===400&&/api key/i.test(m))return 'APIキーが正しくありません。設定を確認してください';
+ if(s===401||s===403)return `APIキーが使えません（${m}）`;
+ if(s===404)return 'モデルが見つかりません。設定の「モデル一覧」から選び直してください';
+ if(s===429)return '無料枠の上限に達しました。少し時間をおいてから試してください';
+ if(s>=500)return 'Gemini 側が混み合っています。少し待ってからもう一度試してください';
+ return `エラー ${s}：${m}`}
+async function aiModels(){
+ const r=await fetch(`${AIURL}?pageSize=200`,{headers:{'x-goog-api-key':ai.key}}),d=await r.json().catch(()=>({}));
+ if(!r.ok)throw new Error(aiErr(r.status,(d.error&&d.error.message)||''));
+ return (d.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace(/^models\//,''))}
+/* 既定のモデル名が使えないとき、使える flash 系のうち一番新しいものを選ぶ */
+async function aiPickModel(){try{
+ const l=(await aiModels()).filter(n=>/flash/.test(n)&&!/(image|tts|live|audio|embed|exp|preview)/.test(n)).sort().reverse();
+ return l.find(n=>!/lite/.test(n))||l[0]||null}catch(_){return null}}
+async function aiCall(text,signal){
+ const body=JSON.stringify({systemInstruction:{parts:[{text:AISYS}]},contents:[{role:'user',parts:[{text:aiUser(text)}]}],
+  generationConfig:{responseMimeType:'application/json',temperature:.2}});
+ for(let tries=0;tries<2;tries++){
+  const r=await fetch(`${AIURL}/${encodeURIComponent(ai.model)}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':ai.key},body,signal});
+  const d=await r.json().catch(()=>({}));
+  if(r.ok){const c=(d.candidates||[])[0],out=((c&&c.content&&c.content.parts)||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');
+   if(!out){const why=(d.promptFeedback&&d.promptFeedback.blockReason)||(c&&c.finishReason);throw new Error(`AIが答えを返しませんでした${why?`（${why}）`:''}`)}
+   return out}
+  if(r.status===404&&!tries){const m=await aiPickModel();if(m&&m!==ai.model){ai.model=m;aiSaveCfg();$('aiModel').value=m;continue}}
+  throw new Error(aiErr(r.status,(d.error&&d.error.message)||''))}}
+function aiParse(s){const d=JSON.parse(s.trim().replace(/^```(?:json)?\s*|\s*```$/g,''));
+ return {msg:String(d.message||''),ops:Array.isArray(d.ops)?d.ops.filter(o=>o&&typeof o==='object').slice(0,300):[]}}
+function aiSummary(ops){const ad={},n={update:0,delete:0};
+ for(const o of ops){if(o.op==='add'&&o.ent&&NAMES[o.ent.t])ad[o.ent.t]=(ad[o.ent.t]||0)+1;else if(o.op in n)n[o.op]++}
+ const s=[],a=Object.entries(ad).map(([t,k])=>`${NAMES[t]}×${k}`).join('、');
+ if(a)s.push('追加：'+a);if(n.update)s.push(`変更：${n.update}個`);if(n.delete)s.push(`削除：${n.delete}個`);return s.join(' ／ ')}
+/* 1回の commit にまとめるので「元に戻す」1回で全部取り消せる */
+function aiApply(ops){
+ const orig=ents.slice(),del=new Set(),touched=[];let bad=0;
+ commit(()=>{
+  for(const o of ops){try{
+   if(o.op==='add'){const e=fromAI(o.ent);if(e){ents.push(e);touched.push(e)}else bad++}
+   else if(o.op==='update'){const old=orig[aiNum(o.id)],set=o.set&&typeof o.set==='object'?o.set:{};
+    const e=old&&fromAI(Object.assign(toAI(old),set,{t:old.t}));
+    if(!e){bad++;continue}
+    if(set.h==null&&old.h!=null)e.h=old.h;
+    if(old.t==='text')e.ang=old.ang||0;
+    e.lay=old.lay;for(const k of Object.keys(old))delete old[k];Object.assign(old,e);touched.push(old)}
+   else if(o.op==='delete'){const old=orig[aiNum(o.id)];if(old)del.add(old);else bad++}
+   else bad++}catch(_){bad++}}
+  ents=ents.filter(e=>!del.has(e));sel=new Set(touched.filter(e=>!del.has(e)))});
+ return bad}
+function aiReveal(){if(!sel.size)return;const b=bbox([...sel]),v0=toW(P(0,H)),v1=toW(P(W,0));
+ if(b.x0<v0.x||b.x1>v1.x||b.y0<v0.y||b.y1>v1.y)fit()}
+function aiStatus(s,err){$('aiOut').innerHTML=`<p class="${err?'danger':'mute'}">${esc(s)}</p>`}
+function aiShow(p){const sum=aiSummary(p.ops);
+ $('aiOut').innerHTML=`<p class="msg">${esc(p.msg||'（説明なし）')}</p>`+(p.ops.length?
+  `<p class="mute">${esc(sum||`${p.ops.length}件の操作`)}</p><div class="row"><button type="button" class="primary" data-ai="ok">図面に反映</button><button type="button" data-ai="no">やめる</button></div>`:'')}
+function aiReadInputs(){ai.key=$('aiKey').value.trim();ai.model=$('aiModel').value.trim().replace(/^models\//,'')||'gemini-flash-latest';aiSaveCfg()}
+async function aiSend(){
+ const text=$('aiIn').value.trim();if(!text||aiCtl)return;
+ if(!ai.key&&$('aiKey').value.trim())aiReadInputs();
+ if(!ai.key){$('aiSet').open=true;$('aiKey').focus();aiStatus('先に Gemini の API キーを入れて「保存」を押してください',true);return}
+ aiPlan=null;$('aiGo').disabled=true;aiStatus('考え中…（10〜30秒ほどかかることがあります）');
+ aiCtl=new AbortController();
+ try{aiPlan=aiParse(await aiCall(text,aiCtl.signal));aiShow(aiPlan)}
+ catch(e){if(!e||e.name!=='AbortError')aiStatus(e instanceof SyntaxError?'AIの答えを読み取れませんでした。言い方を変えてもう一度試してください':
+  e instanceof TypeError?'通信できませんでした。電波を確認してください':(e&&e.message)||'うまくいきませんでした',true)}
+ finally{$('aiGo').disabled=false;aiCtl=null}}
+$('bAI').onclick=()=>{$('aiKey').value=ai.key;$('aiModel').value=ai.model;$('aiSet').open=!ai.key;
+ $('aiSel').textContent=sel.size?`選択中の${sel.size}個を「これ」「この部屋」のように指せます。`:'図形を選んでから開くと「この部屋を8帖に」のように指示できます。';
+ if(!aiPlan)$('aiOut').innerHTML='';$('aiDlg').showModal();if(!coarse.matches)(ai.key?$('aiIn'):$('aiKey')).focus()};
+$('aiGo').onclick=aiSend;
+$('aiIn').addEventListener('keydown',ev=>{if(ev.key==='Enter'&&(ev.ctrlKey||ev.metaKey)){ev.preventDefault();aiSend()}});
+$('aiClose').onclick=()=>$('aiDlg').close();
+$('aiDlg').addEventListener('close',()=>{if(aiCtl)aiCtl.abort()});
+$('aiSave').onclick=()=>{aiReadInputs();if(ai.key){$('aiSet').open=false;aiStatus('保存しました。指示を入れて「送る」を押してください')}else aiStatus('キーが空です',true)};
+$('aiList').onclick=async()=>{aiReadInputs();if(!ai.key){aiStatus('先に API キーを入れてください',true);return}
+ aiStatus('モデルの一覧を取得中…');
+ try{const l=await aiModels();$('aiModels').innerHTML=l.map(n=>`<option value="${esc(n)}">`).join('');aiStatus(`${l.length}個のモデルが使えます。モデル欄を空にしてタップすると選べます`)}
+ catch(e){aiStatus(e instanceof TypeError?'通信できませんでした':e.message,true)}};
+$('aiDel').onclick=()=>{if(confirm('この端末から API キーを削除しますか？')){ai.key='';aiSaveCfg();$('aiKey').value='';aiStatus('キーを削除しました')}};
+$('aiOut').addEventListener('click',ev=>{const b=ev.target.closest('[data-ai]');if(!b)return;
+ if(b.dataset.ai==='ok'&&aiPlan){const bad=aiApply(aiPlan.ops);aiPlan=null;$('aiIn').value='';$('aiDlg').close();aiReveal();
+  toast(`反映しました${bad?`（${bad}件は形が正しくないため省きました）`:''}。元に戻すで取り消せます`)}
+ else{aiPlan=null;$('aiOut').innerHTML=''}});
 
 /* ---------- file I/O ---------- */
 let dl=null;
