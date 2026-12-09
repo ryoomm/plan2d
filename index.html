@@ -91,6 +91,9 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 dialog h3{font-size:22px;margin:0 0 6px}
 .exrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
 .exrow span{display:block;color:var(--mute)}
+.g3d{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px 10px;padding:0 0 10px}
+.g3d label{display:grid;gap:2px;font-size:13px;color:var(--mute)}
+.g3d .chk{grid-column:1/-1;color:var(--ink);font-size:14px}
 textarea{font:inherit;font-size:16px;width:100%;min-height:76px;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);resize:vertical}
 #aiOut .msg{white-space:pre-wrap;margin:12px 0 4px}
 .aiph{border:1px solid var(--line);border-radius:8px;margin:12px 0 0;padding:4px 12px 2px}
@@ -102,6 +105,21 @@ textarea{font:inherit;font-size:16px;width:100%;min-height:76px;padding:8px;bord
 #aiSet summary{cursor:pointer;color:var(--mute)}
 #aiSet a{color:var(--acc)}
 .only-narrow{display:none}
+/* 3D 表示：画面いっぱいの重ね画面 */
+#v3{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:#dde1e4;overflow:hidden}
+#v3::backdrop{background:#dde1e4}
+#cv3{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.v3bar{position:absolute;left:0;right:0;top:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left));pointer-events:none}
+.v3bar>*{pointer-events:auto}
+.v3bar button,.v3bar summary{box-shadow:0 1px 6px rgba(0,0,0,.15)}
+.v3set{position:relative}
+.v3set summary{list-style:none;display:inline-flex;align-items:center}
+.v3set summary::-webkit-details-marker{display:none}
+.v3set .g3d{position:absolute;top:calc(100% + 6px);left:0;width:min(300px,86vw);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;box-shadow:0 4px 18px rgba(0,0,0,.18);z-index:1}
+#v3hint{flex-basis:100%;color:#3d3a35;font-size:13px;text-shadow:0 0 4px #fff,0 0 2px #fff;pointer-events:none}
+#joy{position:absolute;left:calc(24px + env(safe-area-inset-left));bottom:calc(24px + env(safe-area-inset-bottom));width:128px;height:128px;border-radius:50%;background:rgba(255,255,255,.5);border:1px solid rgba(0,0,0,.2);touch-action:none;display:grid;place-items:center;cursor:pointer}
+#joy[hidden]{display:none}
+#joy i{width:52px;height:52px;border-radius:50%;background:#141311;opacity:.7;pointer-events:none}
 @media(max-width:820px),(max-height:500px){
  body{grid-template:"top" auto "tools" auto "stage" minmax(0,1fr) "foot" auto/minmax(0,1fr)}
  #tools{flex-direction:row;border-right:0;border-bottom:1px solid var(--line);padding:4px 6px}
@@ -154,6 +172,7 @@ textarea{font:inherit;font-size:16px;width:100%;min-height:76px;padding:8px;bord
     <label class="btn">開く<input type="file" id="fOpen" accept=".json,application/json" hidden></label>
     <label class="btn" title="写真を撮る・選んで背景に置く">下絵<input type="file" accept="image/*" data-bgfile hidden></label>
     <button id="bAI" title="言葉で指示して描く・直す（Gemini）">AI</button>
+    <button id="b3D" title="立体で見る・中を歩く">3D</button>
     <button id="bExport" class="primary">書き出し</button>
     <span class="sep wide"></span>
     <button id="bUndo" title="Ctrl+Z">元に戻す</button>
@@ -225,7 +244,35 @@ textarea{font:inherit;font-size:16px;width:100%;min-height:76px;padding:8px;bord
   <div class="exrow"><div><b>DXF</b><span>AutoCAD・Jw_cad など（R12形式、mm、文字はUTF-8。Claude上では .dxf.txt で保存されるので拡張子を変更）</span></div><button data-ex="dxf">ダウンロード</button><button data-cp="dxf">コピー</button></div>
   <div class="exrow"><div><b>JSON</b><span>このアプリで再編集（「開く」で読み込み）</span></div><button data-ex="json">ダウンロード</button><button data-cp="json">コピー</button></div>
   <div class="exrow"><div><b>PNG</b><span>今の表示範囲を画像に</span></div><button data-ex="png">ダウンロード</button><span></span></div>
+  <div class="exrow"><div><b>3D（GLB）</b><span>Unreal Engine・Twinmotion・Blender など。壁を立ち上げ、床・ドア・窓ガラス付き（単位 m）</span></div><button data-ex="glb">ダウンロード</button><span></span></div>
+  <div class="g3d" id="g3d">
+    <label>壁の高さ mm<input type="number" data-h3="wall" min="500" step="10" inputmode="numeric"></label>
+    <label>ドアの高さ mm<input type="number" data-h3="door" min="500" step="10" inputmode="numeric"></label>
+    <label>窓の下端 mm<input type="number" data-h3="sill" min="0" step="10" inputmode="numeric"></label>
+    <label>窓の上端 mm<input type="number" data-h3="head" min="100" step="10" inputmode="numeric"></label>
+    <label class="chk"><input type="checkbox" data-h3="ceil">天井も作る（中を歩くとき向け。上から見るときは外す）</label>
+  </div>
   <form method="dialog" style="text-align:right;margin-top:12px"><button class="primary">閉じる</button></form>
+</dialog>
+
+<dialog id="v3" aria-label="3D表示">
+  <canvas id="cv3" aria-label="3Dビュー"></canvas>
+  <div class="v3bar">
+    <button type="button" id="v3Close" class="primary">図面に戻る</button>
+    <button type="button" class="tg" data-v3m="orbit" aria-pressed="true">見回す</button>
+    <button type="button" class="tg" data-v3m="walk" aria-pressed="false">歩く</button>
+    <details class="v3set"><summary class="btn">高さ</summary>
+      <div class="g3d" id="g3dv">
+        <label>壁の高さ mm<input type="number" data-h3="wall" min="500" step="10" inputmode="numeric"></label>
+        <label>ドアの高さ mm<input type="number" data-h3="door" min="500" step="10" inputmode="numeric"></label>
+        <label>窓の下端 mm<input type="number" data-h3="sill" min="0" step="10" inputmode="numeric"></label>
+        <label>窓の上端 mm<input type="number" data-h3="head" min="100" step="10" inputmode="numeric"></label>
+        <label class="chk"><input type="checkbox" data-h3="ceil">天井（「歩く」のときだけ表示）</label>
+      </div>
+    </details>
+    <span id="v3hint"></span>
+  </div>
+  <div id="joy" hidden title="歩く"><i></i></div>
 </dialog>
 
 <dialog id="calDlg">
@@ -299,7 +346,8 @@ const BGKEY='plan2d.bg';let bg=null,bgImg=null,calA=null,calB=null;
 const HINT={calib:'下絵の上で、長さが分かっている2点をクリック（例：寸法の書いてある壁の両端）→ 実際の長さを入力',
  bgmove:'下絵の上の点 → 図面上で合わせたい位置 の順にクリック'};
 const view={s:.09,ox:0,oy:0};
-const opt={grid:455,showGrid:true,snap:true,ortho:false,wallW:120,doorFlip:false};
+const opt={grid:455,showGrid:true,snap:true,ortho:false,wallW:120,doorFlip:false,
+ h3:{wall:2400,door:2000,sill:900,head:2000,ceil:false}}; /* 3D 書き出しの高さ（mm） */
 
 /* ---------- geometry ---------- */
 const P=(x,y)=>({x,y});
@@ -441,10 +489,11 @@ function after(){save();panel();layersUI();btns();draw()}
 function doUndo(){if(!undo.length)return;redo.push(JSON.stringify(ents));ents=JSON.parse(undo.pop());sel.clear();pts=[];after()}
 function doRedo(){if(!redo.length)return;undo.push(JSON.stringify(ents));ents=JSON.parse(redo.pop());sel.clear();pts=[];after()}
 const toJSON=()=>JSON.stringify({app:'plan2d',v:1,ents},null,1);
-function save(){try{localStorage.setItem(KEY,JSON.stringify({ents,opt:{grid:opt.grid,wallW:opt.wallW},vis:LAYERS.map(l=>l.vis)}))}catch(_){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({ents,opt:{grid:opt.grid,wallW:opt.wallW,h3:opt.h3},vis:LAYERS.map(l=>l.vis)}))}catch(_){}}
 function clean_(list){return Array.isArray(list)?list.filter(e=>e&&NAMES[e.t]):[]}
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&Array.isArray(d.ents)){ents=clean_(d.ents);
- if(d.opt){opt.grid=+d.opt.grid||455;opt.wallW=+d.opt.wallW||120}if(Array.isArray(d.vis))d.vis.forEach((v,i)=>{if(LAYERS[i])LAYERS[i].vis=!!v});return true}}catch(_){}return false}
+ if(d.opt){opt.grid=+d.opt.grid||455;opt.wallW=+d.opt.wallW||120;
+  const h=d.opt.h3;if(h&&typeof h==='object')for(const k of Object.keys(opt.h3)){if(k==='ceil')opt.h3.ceil=!!h.ceil;else if(+h[k]>=0)opt.h3[k]=+h[k]}}if(Array.isArray(d.vis))d.vis.forEach((v,i)=>{if(LAYERS[i])LAYERS[i].vis=!!v});return true}}catch(_){}return false}
 
 function sample(){
  const Wl=(x1,y1,x2,y2,w)=>({t:'wall',lay:'wall',a:P(x1,y1),b:P(x2,y2),w});
@@ -610,7 +659,7 @@ cmd.addEventListener('keydown',ev=>{if(ev.isComposing)return;if(ev.key==='Enter'
 addEventListener('keydown',ev=>{
  const tg=ev.target;
  if(tg.closest&&tg.closest('input,select,textarea')){if(ev.key==='Escape')tg.blur();return}
- if($('dlg').open||$('calDlg').open||$('aiDlg').open)return;
+ if($('dlg').open||$('calDlg').open||$('aiDlg').open||$('v3').open)return;
  const k=ev.key,ctrl=ev.ctrlKey||ev.metaKey;
  if(ctrl){const kl=k.toLowerCase();
   if(kl==='z'){ev.preventDefault();ev.shiftKey?doRedo():doUndo()}
@@ -976,14 +1025,17 @@ $('aiOut').addEventListener('click',ev=>{const b=ev.target.closest('[data-ai]');
 let dl=null;
 try{if(window.claude&&claude.use)claude.use('downloads').then(d=>{dl=d}).catch(()=>{})}catch(_){}
 function dataBlob(u){const b=atob(u.split(',')[1]),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return new Blob([a],{type:'image/png'})}
+const isStr=d=>typeof d==='string';
+const toBlob=(d,type)=>d instanceof Blob?d:d.startsWith('data:')?dataBlob(d):new Blob([d],{type});
 function download(name,data,type){
- if(dl){const fn=name.endsWith('.dxf')?name+'.txt':name,d=data.startsWith('data:')?dataBlob(data):data;
+ if(dl){const fn=name.endsWith('.dxf')?name+'.txt':name,d=isStr(data)&&!data.startsWith('data:')?data:toBlob(data,type);
   dl.save({filename:fn,data:d}).then(()=>toast(fn.endsWith('.txt')?`${fn} を保存しました（拡張子を .dxf に変えて使ってください）`:`${fn} を保存しました`))
    .catch(e=>toast(e&&e.code==='declined'?'保存をキャンセルしました':'保存できませんでした。書き出し→コピーを使ってください'));return}
  /* iPhone/iPad：共有シートから「ファイルに保存」やAirDropで渡す */
- if(coarse.matches&&navigator.canShare){try{const blob=data.startsWith('data:')?dataBlob(data):new Blob([data],{type}),file=new File([blob],name,{type:blob.type});
+ if(coarse.matches&&navigator.canShare){try{const blob=toBlob(data,type),file=new File([blob],name,{type:blob.type||type});
   if(navigator.canShare({files:[file]})){navigator.share({files:[file]}).catch(e=>{if(!e||e.name!=='AbortError')toast('共有できませんでした。書き出し→コピーを使ってください')});return}}catch(_){}}
- try{const url=data.startsWith&&data.startsWith('data:')?data:URL.createObjectURL(new Blob([data],{type}));const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();toast(`${name} を保存しました（止められた場合は書き出し→コピー）`)}
+ try{const isUrl=isStr(data)&&data.startsWith('data:'),url=isUrl?data:URL.createObjectURL(toBlob(data,type));const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  if(!isUrl)setTimeout(()=>URL.revokeObjectURL(url),60000);toast(`${name} を保存しました（止められた場合は書き出し→コピー）`)}
  catch(_){toast('ダウンロードできませんでした。書き出し→コピーを使ってください')}
 }
 async function copy(t){try{await navigator.clipboard.writeText(t);toast('コピーしました')}
@@ -1001,11 +1053,218 @@ function toDXF(){
  g(0,'ENDSEC');g(0,'EOF');return o.join('\r\n')+'\r\n';
 }
 function toPNG(){clean=true;render();const u=cv.toDataURL('image/png');clean=false;draw();return u}
-$('bExport').onclick=()=>$('dlg').showModal();
+
+/* ---------- 3D 書き出し（GLB = glTF 2.0 バイナリ） ----------
+   図面の mm（x=東, y=北）を glTF の m（X=東, Y=上, -Z=北）に直す。
+   壁は開口（ドア・窓）の位置で縦に区切り、各区間の残る高さ範囲を箱にする */
+const MAT3={wall:{name:'Wall',c:[.93,.92,.9,1],r:.9},floor:{name:'Floor',c:[.62,.47,.33,1],r:.7},
+ door:{name:'Door',c:[.47,.34,.23,1],r:.6},glass:{name:'Glass',c:[.72,.86,.95,.3],r:.05,blend:1},ceil:{name:'Ceiling',c:[.97,.97,.96,1],r:.95}};
+const NODE3={wall:'Walls',floor:'Floors',door:'Doors',glass:'Windows',ceil:'Ceiling'};
+function h3Clamp(){const h=opt.h3,wl=Math.max(500,h.wall||2400),hd=Math.min(Math.max(100,h.head||2000),wl);
+ return {wall:wl,door:Math.min(Math.max(500,h.door||2000),wl),head:hd,sill:Math.min(Math.max(0,h.sill||0),hd-100),ceil:!!h.ceil}}
+function mesh3D(block){ /* block: 渡すと、歩くときに通れない形（壁の下の方と窓、平面の mm）を入れて返す */
+ const H=h3Clamp(),G={};for(const k in MAT3)G[k]={pos:[],nor:[],idx:[]};
+ const V=(p,z)=>[p.x/1000,z/1000,-p.y/1000],N2=v=>[v.x,0,-v.y];
+ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ const d3=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],s3=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+ /* 三角形の向きは法線 n に合わせて自動で直す（表が外を向くように） */
+ function tri(g,a,b,c,n){if(d3(cross(s3(b,a),s3(c,a)),n)<0)[b,c]=[c,b];const l=Math.hypot(...n)||1,i=g.pos.length/3;
+  for(const p of [a,b,c]){g.pos.push(...p);g.nor.push(n[0]/l,n[1]/l,n[2]/l)}g.idx.push(i,i+1,i+2)}
+ /* 凸多角形 q を z0〜z1 に押し出した柱 */
+ function prism(g,q,z0,z1){if(z1-z0<.5)return;const c=mul(q.reduce((s,p)=>add(s,p),P(0,0)),1/q.length);
+  for(let i=1;i<q.length-1;i++){tri(g,V(q[0],z1),V(q[i],z1),V(q[i+1],z1),[0,1,0]);if(z0>0)tri(g,V(q[0],z0),V(q[i],z0),V(q[i+1],z0),[0,-1,0])}
+  q.forEach((p,i)=>{const r=q[(i+1)%q.length],e=sub(r,p);let n=P(e.y,-e.x);if(dot(n,sub(mid(p,r),c))<0)n=mul(n,-1);
+   tri(g,V(p,z0),V(r,z0),V(r,z1),N2(n));tri(g,V(p,z0),V(r,z1),V(p,z1),N2(n))})}
+ const walls=ents.filter(e=>e.t==='wall'&&dist(e.a,e.b)>1),opens=ents.filter(e=>(e.t==='door'||e.t==='win')&&dist(e.a,e.b)>1);
+ for(const e of walls){
+  const L=dist(e.a,e.b),U=unit(sub(e.b,e.a)),Nn=nrm(U),w=e.w||120,tol=Math.max(5,w/2);
+  const joined=pt=>walls.some(o=>o!==e&&(dist(o.a,pt)<1||dist(o.b,pt)<1));
+  const s0=joined(e.a)?-w/2:0,s1=L+(joined(e.b)?w/2:0);
+  const at=(u,v)=>add(e.a,add(mul(U,u),mul(Nn,v)));
+  const ops=[];
+  for(const o of opens){const da=dot(sub(o.a,e.a),Nn),db=dot(sub(o.b,e.a),Nn);if(Math.abs(da)>tol||Math.abs(db)>tol)continue;
+   const ta=dot(sub(o.a,e.a),U),tb=dot(sub(o.b,e.a),U),t0=Math.max(0,Math.min(ta,tb)),t1=Math.min(L,Math.max(ta,tb));
+   if(t1-t0>1)ops.push(o.t==='door'?{t0,t1,z0:0,z1:H.door}:{t0,t1,z0:H.sill,z1:H.head})}
+  const br=[...new Set([s0,s1,...ops.flatMap(o=>[o.t0,o.t1])])].sort((a,b)=>a-b);
+  for(let i=0;i<br.length-1;i++){const x0=br[i],x1=br[i+1];if(x1-x0<.5)continue;
+   let solid=[[0,H.wall]];
+   for(const o of ops)if(o.t0<=x0+.01&&o.t1>=x1-.01)solid=solid.flatMap(([a,b])=>[[a,Math.min(b,o.z0)],[Math.max(a,o.z1),b]]).filter(([a,b])=>b-a>.5);
+   for(const [z0,z1] of solid){const q=[at(x0,-w/2),at(x1,-w/2),at(x1,w/2),at(x0,w/2)];prism(G.wall,q,z0,z1);if(block&&z0<1200)block.push(q)}}}
+ for(const o of opens){const u=unit(sub(o.b,o.a)),L=dist(o.a,o.b);
+  if(o.t==='door'){const n=mul(nrm(u),o.flip?-1:1),T=35; /* 開いた状態の扉 */
+   prism(G.door,[o.a,add(o.a,mul(n,L-10)),add(add(o.a,mul(n,L-10)),mul(u,T)),add(o.a,mul(u,T))],0,H.door-5)}
+  else{const n=mul(nrm(u),5),q=[add(o.a,n),add(o.b,n),sub(o.b,n),sub(o.a,n)];prism(G.glass,q,H.sill,H.head);if(block)block.push(q)}}
+ /* 床（と天井）：部屋の形。部屋がなければ壁全体を囲む四角 */
+ let rooms=ents.filter(e=>e.t==='room'&&e.pts.length>2).map(e=>e.pts);
+ if(!rooms.length&&walls.length){const b=bbox(walls);rooms=[[P(b.x0,b.y0),P(b.x1,b.y0),P(b.x1,b.y1),P(b.x0,b.y1)]]}
+ for(const q of rooms)for(const [a,b,c] of earcut(q)){tri(G.floor,V(a,0),V(b,0),V(c,0),[0,1,0]);if(H.ceil)tri(G.ceil,V(a,H.wall),V(b,H.wall),V(c,H.wall),[0,-1,0])}
+ return G}
+/* 凹んだ部屋（L字など）も三角形に分ける（耳切り法） */
+function earcut(q0){
+ const cr=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+ let q=q0.filter((p,i)=>dist(p,q0[(i+1)%q0.length])>.5);
+ q=q.filter((p,i)=>Math.abs(cr(q[(i+q.length-1)%q.length],p,q[(i+1)%q.length]))>1e-3); /* 一直線上の頂点を除く */
+ if(q.length<3)return [];
+ let s=0;for(let i=0;i<q.length;i++){const p=q[i],r=q[(i+1)%q.length];s+=p.x*r.y-r.x*p.y}if(s<0)q=q.slice().reverse();
+ const out=[],v=q.slice();
+ while(v.length>3){let cut=false;
+  for(let i=0;i<v.length;i++){const a=v[(i+v.length-1)%v.length],b=v[i],c=v[(i+1)%v.length];
+   if(cr(a,b,c)<=0)continue;
+   if(v.some(p=>p!==a&&p!==b&&p!==c&&cr(a,b,p)>0&&cr(b,c,p)>0&&cr(c,a,p)>0))continue;
+   out.push([a,b,c]);v.splice(i,1);cut=true;break}
+  if(!cut){for(let i=1;i<v.length-1;i++)out.push([v[0],v[i],v[i+1]]);return out}} /* 自己交差など：扇形でしのぐ */
+ out.push(v);return out}
+function toGLB(){
+ const G=mesh3D(),J={asset:{version:'2.0',generator:'Plan 2D'},scene:0,scenes:[{name:'Plan2D',nodes:[]}],nodes:[],meshes:[],materials:[],accessors:[],bufferViews:[],buffers:[{byteLength:0}]};
+ const bins=[];let off=0;
+ const bv=(arr,target)=>{const b=new Uint8Array(arr.buffer);J.bufferViews.push({buffer:0,byteOffset:off,byteLength:b.length,target});bins.push(b);off+=b.length;return J.bufferViews.length-1};
+ const acc=(arr,ctype,type,target,mm)=>{J.accessors.push(Object.assign({bufferView:bv(arr,target),componentType:ctype,count:arr.length/(type==='VEC3'?3:1),type},mm||{}));return J.accessors.length-1};
+ for(const k in MAT3){const g=G[k];if(!g.idx.length)continue;const m=MAT3[k];
+  const pos=new Float32Array(g.pos),mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity];
+  for(let i=0;i<pos.length;i++){const j=i%3;mn[j]=Math.min(mn[j],pos[i]);mx[j]=Math.max(mx[j],pos[i])}
+  const aP=acc(pos,5126,'VEC3',34962,{min:mn,max:mx}),aN=acc(new Float32Array(g.nor),5126,'VEC3',34962),aI=acc(new Uint32Array(g.idx),5125,'SCALAR',34963);
+  J.materials.push(Object.assign({name:m.name,pbrMetallicRoughness:{baseColorFactor:m.c,metallicFactor:0,roughnessFactor:m.r}},m.blend?{alphaMode:'BLEND',doubleSided:true}:{}));
+  J.meshes.push({name:NODE3[k],primitives:[{attributes:{POSITION:aP,NORMAL:aN},indices:aI,material:J.materials.length-1}]});
+  J.nodes.push({name:NODE3[k],mesh:J.meshes.length-1});J.scenes[0].nodes.push(J.nodes.length-1)}
+ if(!J.nodes.length)return null;
+ J.buffers[0].byteLength=off;
+ let js=new TextEncoder().encode(JSON.stringify(J));const jl=Math.ceil(js.length/4)*4,bl=off;
+ const buf=new ArrayBuffer(12+8+jl+8+bl),dv=new DataView(buf),u8=new Uint8Array(buf);
+ dv.setUint32(0,0x46546C67,true);dv.setUint32(4,2,true);dv.setUint32(8,buf.byteLength,true);
+ dv.setUint32(12,jl,true);dv.setUint32(16,0x4E4F534A,true);u8.fill(0x20,20,20+jl);u8.set(js,20);
+ dv.setUint32(20+jl,bl,true);dv.setUint32(24+jl,0x004E4942,true);let p=28+jl;for(const b of bins){u8.set(b,p);p+=b.length}
+ return new Blob([buf],{type:'model/gltf-binary'})}
+function h3UI(){document.querySelectorAll('[data-h3]').forEach(i=>{const k=i.dataset.h3;if(k==='ceil')i.checked=opt.h3.ceil;else i.value=opt.h3[k]})}
+/* 高さの欄は書き出し画面と 3D 画面の両方にある（同じ設定） */
+for(const id of ['g3d','g3dv'])$(id).addEventListener('change',ev=>{const i=ev.target,k=i.dataset&&i.dataset.h3;if(!k)return;
+ if(k==='ceil')opt.h3.ceil=i.checked;else{const v=parseFloat(i.value);if(isFinite(v)&&v>=0)opt.h3[k]=v}h3UI();save();
+ if($('v3').open&&v3Build())v3Req()});
+
+/* ---------- 3D で見る（WebGL） ----------
+   mesh3D と同じ形をその場で描く（書き出した GLB と同じ見た目）。
+   見回す＝模型を回して見る、歩く＝目の高さで中を歩く（壁と窓は通れない、ドアの開口は通れる） */
+const v3={gl:null,bufs:[],block:[],mode:'orbit',box:null,o:{tx:0,tz:0,yaw:.5,pitch:.9,dist:20},w:{x:0,z:0,yaw:0,pitch:0},
+ keys:new Set(),joy:null,ptr:new Map(),pinch:null,tap:null,dirty:false,raf:0,last:0};
+const EYE=1.5,BODY=200; /* 目の高さ m、体の半径 mm */
+const cl3=(v,a,b)=>Math.max(a,Math.min(b,v));
+const sub3=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot3=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const crs3=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const nz3=a=>{const l=Math.hypot(...a)||1;return [a[0]/l,a[1]/l,a[2]/l]};
+/* 4x4 行列（列優先、WebGL の並び） */
+function m4mul(a,b){const o=[];for(let i=0;i<4;i++)for(let j=0;j<4;j++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+j]*b[i*4+k];o[i*4+j]=s}return o}
+function m4persp(f,a,n,r){const t=1/Math.tan(f/2);return [t/a,0,0,0,0,t,0,0,0,0,(r+n)/(n-r),-1,0,0,2*r*n/(n-r),0]}
+function m4look(e,c){const z=nz3(sub3(e,c)),x=nz3(crs3([0,1,0],z)),y=crs3(z,x);
+ return [x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-dot3(x,e),-dot3(y,e),-dot3(z,e),1]}
+function v3Init(){if(v3.gl)return true;
+ const gl=$('cv3').getContext('webgl',{antialias:true});if(!gl)return false;
+ const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o},p=gl.createProgram();
+ gl.attachShader(p,sh(gl.VERTEX_SHADER,'attribute vec3 aP;attribute vec3 aN;uniform mat4 uM;varying vec3 vN;void main(){vN=aN;gl_Position=uM*vec4(aP,1.0);}'));
+ gl.attachShader(p,sh(gl.FRAGMENT_SHADER,'precision mediump float;uniform vec4 uC;varying vec3 vN;void main(){vec3 n=normalize(vN);'+
+  'float l=0.55+0.45*max(dot(n,normalize(vec3(0.5,1.0,0.35))),0.0)+0.12*max(dot(n,normalize(vec3(-0.5,0.2,-0.7))),0.0);gl_FragColor=vec4(uC.rgb*min(l,1.05),uC.a);}'));
+ gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))return false;
+ v3.gl=gl;v3.prog=p;v3.L={aP:gl.getAttribLocation(p,'aP'),aN:gl.getAttribLocation(p,'aN'),uM:gl.getUniformLocation(p,'uM'),uC:gl.getUniformLocation(p,'uC')};
+ gl.enableVertexAttribArray(v3.L.aP);gl.enableVertexAttribArray(v3.L.aN);return true}
+function v3Build(){const gl=v3.gl;for(const b of v3.bufs){gl.deleteBuffer(b.p);gl.deleteBuffer(b.n)}v3.bufs=[];v3.block=[];
+ const G=mesh3D(v3.block),bx=[Infinity,-Infinity,Infinity,-Infinity];
+ const mk=a=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(a),gl.STATIC_DRAW);return b};
+ const put=(k,pos,nor,c)=>v3.bufs.push({k,p:mk(pos),n:mk(nor),count:pos.length/3,c});
+ for(const k in MAT3){const g=G[k];if(!g.pos.length)continue;
+  for(let i=0;i<g.pos.length;i+=3){bx[0]=Math.min(bx[0],g.pos[i]);bx[1]=Math.max(bx[1],g.pos[i]);bx[2]=Math.min(bx[2],g.pos[i+2]);bx[3]=Math.max(bx[3],g.pos[i+2])}
+  put(k,g.pos,g.nor,MAT3[k].c)}
+ if(!v3.bufs.length)return false;
+ const m=Math.max(bx[1]-bx[0],bx[3]-bx[2])+20,cx=(bx[0]+bx[1])/2,cz=(bx[2]+bx[3])/2,y=-.02; /* 地面 */
+ const q=[[cx-m,y,cz-m],[cx+m,y,cz-m],[cx+m,y,cz+m],[cx-m,y,cz+m]];
+ put('ground',[...q[0],...q[1],...q[2],...q[0],...q[2],...q[3]],[0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0],[.8,.79,.75,1]);
+ v3.box=bx;return true}
+function v3Home(){const b=v3.box,o=v3.o;o.tx=(b[0]+b[1])/2;o.tz=(b[2]+b[3])/2;o.dist=cl3(Math.max(b[1]-b[0],b[3]-b[2],4)*1.25,3,400);o.yaw=.5;o.pitch=.9}
+function v3Cam(){const o=v3.o,w=v3.w;
+ if(v3.mode!=='walk'){const cp=Math.cos(o.pitch);return {e:[o.tx+o.dist*Math.sin(o.yaw)*cp,o.dist*Math.sin(o.pitch),o.tz+o.dist*Math.cos(o.yaw)*cp],c:[o.tx,0,o.tz],fov:.8}}
+ const cp=Math.cos(w.pitch);return {e:[w.x,EYE,w.z],c:[w.x+Math.sin(w.yaw)*cp,EYE+Math.sin(w.pitch),w.z-Math.cos(w.yaw)*cp],fov:1.15}}
+function v3Draw(){const gl=v3.gl,cv=$('cv3'),r=Math.min(devicePixelRatio||1,1.5),cw=cv.clientWidth||1,ch=cv.clientHeight||1;
+ if(cv.width!==Math.round(cw*r)||cv.height!==Math.round(ch*r)){cv.width=Math.round(cw*r);cv.height=Math.round(ch*r)}
+ gl.viewport(0,0,cv.width,cv.height);gl.clearColor(.87,.89,.91,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
+ const c=v3Cam(),walk=v3.mode==='walk',M=m4mul(m4persp(c.fov,cw/ch,walk?.05:Math.max(.05,v3.o.dist/100),walk?400:v3.o.dist*10+200),m4look(c.e,c.c));
+ gl.useProgram(v3.prog);gl.uniformMatrix4fv(v3.L.uM,false,M);
+ for(const pass of [0,1])for(const b of v3.bufs){if((b.c[3]<1)!==!!pass||(b.k==='ceil'&&!walk))continue; /* 透ける窓ガラスは最後に */
+  if(pass){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false)}
+  gl.bindBuffer(gl.ARRAY_BUFFER,b.p);gl.vertexAttribPointer(v3.L.aP,3,gl.FLOAT,false,0,0);
+  gl.bindBuffer(gl.ARRAY_BUFFER,b.n);gl.vertexAttribPointer(v3.L.aN,3,gl.FLOAT,false,0,0);
+  gl.uniform4fv(v3.L.uC,b.c);gl.drawArrays(gl.TRIANGLES,0,b.count)}
+ gl.disable(gl.BLEND);gl.depthMask(true)}
+/* 歩く：体の円が壁・窓に重ならないか（平面の mm で判定） */
+function v3Free(x,z){const p=P(x*1000,-z*1000);
+ for(const q of v3.block){if(inPoly(p,q))return false;for(let i=0;i<q.length;i++)if(segDist(p,q[i],q[(i+1)%q.length])<BODY)return false}return true}
+function v3Step(f,s){const w=v3.w,sy=Math.sin(w.yaw),cy=Math.cos(w.yaw),dx=sy*f+cy*s,dz=-cy*f+sy*s,stuck=!v3Free(w.x,w.z);
+ if(stuck||v3Free(w.x+dx,w.z))w.x+=dx;if(stuck||v3Free(w.x,w.z+dz))w.z+=dz} /* 縦横を別々に試して壁沿いに滑る */
+function v3Move(dt){const k=v3.keys,j=v3.joy;let f=0,s=0,t=0;
+ if(k.has('w')||k.has('arrowup'))f++;if(k.has('s')||k.has('arrowdown'))f--;if(k.has('d'))s++;if(k.has('a'))s--;
+ if(k.has('arrowright'))t++;if(k.has('arrowleft'))t--;if(j){f-=j.y;s+=j.x}
+ if(!f&&!s&&!t)return false;
+ v3.w.yaw+=t*1.5*dt;const sp=(k.has('shift')?2.8:1.4)*dt;v3Step(f*sp,s*sp);return true}
+function v3Loop(t){v3.raf=0;if(!$('v3').open)return;const dt=v3.last?Math.min(.05,(t-v3.last)/1000):0;
+ const mv=v3.mode==='walk'&&v3Move(dt);if(mv||v3.dirty){v3Draw();v3.dirty=false}
+ if(mv){v3.last=t;v3.raf=requestAnimationFrame(v3Loop)}else v3.last=0}
+function v3Req(){v3.dirty=true;if(!v3.raf)v3.raf=requestAnimationFrame(v3Loop)}
+function v3Mode(m){v3.mode=m;document.querySelectorAll('[data-v3m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v3m===m));$('joy').hidden=m!=='walk';
+ if(m!=='walk'){v3.keys.clear();v3.joy=null}
+ $('v3hint').textContent=m==='walk'
+  ?(coarse.matches?'左下のスティックで歩く・画面をなぞって見回す・2本指で前後に進む（壁と窓は通れません）':'W A S D か ↑↓ で歩く（Shift で速く）・←→ で向きを変える・ドラッグで見回す・左下のスティックでも歩けます')
+  :(coarse.matches?'1本指で回す・2本指でズームと移動・2回タップした場所から歩く':'ドラッグで回す・右ドラッグか Shift+ドラッグで移動・ホイールでズーム・ダブルクリックした場所から歩く');
+ v3Req()}
+/* 歩き始め：場所の指定がなければ一番広い部屋の中心から、今見ている向きで */
+function v3WalkAt(x,z){const w=v3.w;
+ if(x==null){const rs=ents.filter(e=>e.t==='room'&&e.pts.length>2).sort((a,b)=>area(b)-area(a));
+  const c=rs.length?centroid(rs[0].pts):P((v3.box[0]+v3.box[1])*500,-(v3.box[2]+v3.box[3])*500);x=c.x/1000;z=-c.y/1000}
+ w.x=x;w.z=z;w.yaw=-v3.o.yaw;w.pitch=0;v3Mode('walk')}
+/* 画面の点 → 床（高さ0）の位置 */
+function v3Pick(X,Y){const r=$('cv3').getBoundingClientRect(),c=v3Cam(),t=Math.tan(c.fov/2),nx=((X-r.left)/r.width*2-1)*t*r.width/r.height,ny=(1-(Y-r.top)/r.height*2)*t;
+ const z=nz3(sub3(c.e,c.c)),x=nz3(crs3([0,1,0],z)),y=crs3(z,x),d=[0,1,2].map(i=>-z[i]+x[i]*nx+y[i]*ny);
+ if(d[1]>-1e-4)return null;const s=-c.e[1]/d[1];return [c.e[0]+d[0]*s,c.e[2]+d[2]*s]}
+function v3Pan(dx,dy){const o=v3.o,k=o.dist*.0016,cy=Math.cos(o.yaw),sy=Math.sin(o.yaw);o.tx+=(-cy*dx-sy*dy)*k;o.tz+=(sy*dx-cy*dy)*k}
+{const cv3=$('cv3'),joy=$('joy'),dlg=$('v3');
+ cv3.addEventListener('pointerdown',ev=>{cv3.setPointerCapture(ev.pointerId);v3.ptr.set(ev.pointerId,{x:ev.clientX,y:ev.clientY,x0:ev.clientX,y0:ev.clientY,b:ev.button,sh:ev.shiftKey});v3.pinch=null});
+ cv3.addEventListener('pointermove',ev=>{const p=v3.ptr.get(ev.pointerId);if(!p)return;const dx=ev.clientX-p.x,dy=ev.clientY-p.y,o=v3.o,w=v3.w;p.x=ev.clientX;p.y=ev.clientY;
+  if(v3.ptr.size>1){const [a,b]=[...v3.ptr.values()],m={x:(a.x+b.x)/2,y:(a.y+b.y)/2},d=Math.hypot(a.x-b.x,a.y-b.y)||1,q=v3.pinch;a.multi=b.multi=true;
+   if(q){if(v3.mode==='walk')v3Step(cl3((d-q.d)*.01,-.3,.3),0);else{o.dist=cl3(o.dist*q.d/d,1,500);v3Pan(m.x-q.m.x,m.y-q.m.y)}}
+   v3.pinch={m,d}}
+  else if(v3.mode==='walk'){w.yaw-=dx*.004;w.pitch=cl3(w.pitch+dy*.004,-1.2,1.2)}
+  else if(p.b||p.sh)v3Pan(dx,dy);
+  else{o.yaw-=dx*.007;o.pitch=cl3(o.pitch+dy*.007,.08,1.5)}
+  v3Req()});
+ const up=ev=>{const p=v3.ptr.get(ev.pointerId);if(!p)return;v3.ptr.delete(ev.pointerId);v3.pinch=null;
+  if(ev.type!=='pointerup'||v3.mode==='walk'||v3.ptr.size||p.multi||p.b||Math.hypot(ev.clientX-p.x0,ev.clientY-p.y0)>8)return;
+  const t=performance.now(),l=v3.tap; /* 2回タップ（ダブルクリック）した床から歩く */
+  if(l&&t-l.t<400&&Math.hypot(ev.clientX-l.x,ev.clientY-l.y)<30){v3.tap=null;const g=v3Pick(ev.clientX,ev.clientY);if(g)v3WalkAt(g[0],g[1])}
+  else v3.tap={t,x:ev.clientX,y:ev.clientY}};
+ cv3.addEventListener('pointerup',up);cv3.addEventListener('pointercancel',up);
+ cv3.addEventListener('contextmenu',ev=>ev.preventDefault());
+ cv3.addEventListener('wheel',ev=>{ev.preventDefault();if(v3.mode==='walk')v3Step(cl3(-ev.deltaY*.002,-.3,.3),0);else v3.o.dist=cl3(v3.o.dist*Math.exp(ev.deltaY*.0012),1,500);v3Req()},{passive:false});
+ /* 歩くためのスティック */
+ const joyAt=ev=>{const r=joy.getBoundingClientRect(),R=r.width/2;let x=(ev.clientX-r.left-R)/R,y=(ev.clientY-r.top-R)/R;const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}
+  v3.joy={x,y};joy.firstElementChild.style.transform=`translate(${x*R*.55}px,${y*R*.55}px)`;v3Req()};
+ const joyEnd=()=>{v3.joy=null;joy.firstElementChild.style.transform=''};
+ joy.addEventListener('pointerdown',ev=>{joy.setPointerCapture(ev.pointerId);joyAt(ev)});
+ joy.addEventListener('pointermove',ev=>{if(joy.hasPointerCapture(ev.pointerId))joyAt(ev)});
+ joy.addEventListener('pointerup',joyEnd);joy.addEventListener('pointercancel',joyEnd);
+ const KEYS3=['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift'];
+ dlg.addEventListener('keydown',ev=>{if(v3.mode!=='walk'||ev.target.closest('input'))return;const k=ev.key.toLowerCase();if(!KEYS3.includes(k))return;
+  ev.preventDefault();v3.keys.add(k);v3Req()});
+ dlg.addEventListener('keyup',ev=>v3.keys.delete(ev.key.toLowerCase()));
+ addEventListener('blur',()=>v3.keys.clear());
+ addEventListener('resize',()=>{if(dlg.open)v3Req()});
+ dlg.addEventListener('click',ev=>{const b=ev.target.closest('[data-v3m]');if(!b)return;if(b.dataset.v3m==='orbit')v3Mode('orbit');else if(v3.mode!=='walk')v3WalkAt()});
+ dlg.addEventListener('close',()=>{v3.keys.clear();joyEnd();v3.ptr.clear();if(v3.raf)cancelAnimationFrame(v3.raf);v3.raf=0;dlg.querySelector('.v3set').open=false});
+ $('v3Close').onclick=()=>dlg.close();
+ $('b3D').onclick=()=>{if(!v3Init()){toast('この端末では3D表示が使えません（WebGL に未対応）');return}
+  if(!v3Build()){toast('壁も部屋もないので、3Dにできるものがありません');return}
+  h3UI();dlg.showModal();v3Home();v3Mode('orbit')};
+}
+$('bExport').onclick=()=>{h3UI();$('dlg').showModal()};
 $('dlg').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;
  if(b.dataset.ex==='dxf')download('plan.dxf',toDXF(),'application/dxf');
  if(b.dataset.ex==='json')download('plan.json',toJSON(),'application/json');
  if(b.dataset.ex==='png')download('plan.png',toPNG(),'image/png');
+ if(b.dataset.ex==='glb'){const g=toGLB();if(g)download('plan.glb',g,'model/gltf-binary');else toast('壁も部屋もないので、3Dにできるものがありません')}
  if(b.dataset.cp==='dxf')copy(toDXF());
  if(b.dataset.cp==='json')copy(toJSON())});
 $('fOpen').addEventListener('change',ev=>{const f=ev.target.files[0];if(!f)return;const r=new FileReader();
